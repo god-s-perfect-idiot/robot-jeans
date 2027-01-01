@@ -8,8 +8,8 @@ The goal is close to stock speed. Emulating the whole phone, including the kerne
 gets there. The design choice so far is not to do that (see [How it works](#how-it-works)).
 
 > **Status (2027-01-01):** four of six milestones are done. Microsoft's unchanged `smss.exe` starts
-> `csrss.exe` on our kernel, inside an Android app, and the boot goes on to `services.exe` and
-> `lsass.exe`. Nothing is drawn on screen yet. Read [Status](#status) before judging the project.
+> `csrss.exe` on our kernel, inside an Android app, and the boot goes on to `services.exe`,
+> `lsass.exe` and `svchost.exe`. Nothing is drawn on screen yet. Read [Status](#status) before judging the project.
 
 ---
 
@@ -55,7 +55,7 @@ gets there. The design choice so far is not to do that (see [How it works](#how-
 | 1 | CPU speed: translated ARM32 code on a phone | Done | Geometric mean 3.5x slower than native (S24). [Notes](testing/m1-cpu-benchmark/README.md) |
 | 2 | Unpack the image and size the work | Done | 15,492 files extracted; 678 system calls catalogued. [Notes](testing/m2-unpack/README.md) |
 | 3 | First Windows process | Done | A native test program runs to exit on the real `ntdll.dll`. [Notes](testing/m3-first-process/README.md) |
-| 4 | Session start: `smss.exe` starts `csrss.exe` | Done | Also on the S24, and on through `services.exe` and `lsass.exe`. [Notes](testing/m4-session-start/README.md) |
+| 4 | Session start: `smss.exe` starts `csrss.exe` | Done | Also on the S24, and on through `services.exe` and `lsass.exe` to the first `svchost.exe`. [Notes](testing/m4-session-start/README.md) |
 | 5 | First pixel: a Windows component draws to the Android screen | Not started | |
 | 6 | Start screen | Not started | |
 

@@ -493,6 +493,12 @@ void RegisterObjectCalls(HandlerTable& t) {
         std::memcpy(&out[header], text.data(), text.size() * 2);
         return c.Memory().Write(buffer, out.data(), size) ? kSuccess : kAccessViolation;
     };
+    // Kernel drivers cannot run here; our kernel stands in for them, so loading "succeeds".
+    for (const char* name : {"NtLoadDriver", "NtUnloadDriver", "NtPlugPlayControl"})
+        t[name] = [](Call& c) {
+            c.kernel.log("  driver request accepted: " + Narrow(c.Text(c.Arg(0))));
+            return kSuccess;
+        };
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 
     t["NtCreateIoCompletion"] = [](Call& c) { return Create(c, std::make_shared<IoCompletion>()); };

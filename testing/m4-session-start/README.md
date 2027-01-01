@@ -1,8 +1,8 @@
 # Milestone 4: session start
 
 Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel. Work has since carried the
-same boot further, on the Mac and in the app on a Galaxy S24 (5.3 s there, about 21,000 system
-calls, 125 different).
+same boot further, on the Mac and in the app on a Galaxy S24 (about 7 s there, 39,000 system
+calls, 146 different).
 
 ## How far the boot gets
 
@@ -12,14 +12,21 @@ calls, 125 different).
 | `BootPrep.exe` | Exits with an error. It writes to the data partition, which we do not support |
 | `smss.exe` (session 0) | Does its job and exits cleanly |
 | `csrss.exe` | Running, serving requests |
-| `wininit.exe` | Starts `services.exe` and `lsass.exe`, then exits with `0x57` (invalid parameter). **Next problem** |
-| `services.exe` | Running. No services started yet |
-| `lsass.exe` | Running as a security server |
+| `wininit.exe` | Running |
+| `services.exe` | Running; has loaded its driver list and started a service host |
+| `lsass.exe` | Running, with its security library initialised |
+| `svchost.exe` | Running |
 
-`wininit.exe` fails with no failed system call just before it, so finding the cause means reading
-its code between resuming `services.exe` and reporting the error to the event log.
+Then every thread is waiting. **Next:** find what `services.exe` and `svchost.exe` are waiting for,
+so that the remaining services start.
 
-No screen output yet. `win32k` (windows, drawing, input) is not started at all.
+No screen output yet. `win32k` (windows, drawing, input) has not been called at all.
+
+## Debugging
+
+`rjrun --trace` prints every system call. `rjrun --watch PROCESS[:MODULE[:VALUE]]` single-steps a
+process and logs each call returning into a module, with the value returned, which is how failures
+that never reach the kernel were found. `tools/dis.py` disassembles a DLL at an address.
 
 ## Layout
 
@@ -46,8 +53,11 @@ No screen output yet. `win32k` (windows, drawing, input) is not started at all.
 - The C: volume is read only. The registry changes in memory and is not saved.
 - Inherited handles: a child that asks gets all of its parent's handles.
 - ALPC covers connect, accept, send, receive, reply and a client's shared view. No handle passing
-  or port-closed notices. The security monitor's side of its handshake with `lsass.exe` is faked.
-- Asynchronous I/O, APCs and guest exception delivery are missing.
+  or port-closed notices. The security monitor's side of its handshake with `lsass.exe` is faked, and every command sent
+  to it succeeds.
+- Asynchronous I/O, APCs and kernel-raised guest exceptions are missing.
+- Kernel drivers are not run; loading one just reports success.
+- The crypto driver answers only random numbers, change registration and "which provider".
 - Named pipes can be created by a server but nothing can connect. Mailslots and the console driver
   do not work.
 - Some calls only report success; see the lists in `sys_object.cpp` and `sys_process.cpp`.

@@ -649,6 +649,11 @@ void RegisterPortCalls(HandlerTable& t) {
     t["NtAlpcDeletePortSection"] = [](Call& c) -> uint32_t {  // (port, flags, handle)
         return port_sections.sections.erase(c.Arg(2)) ? kSuccess : kInvalidHandle;
     };
+    // A message buffer set aside in advance: messages are never short of memory here.
+    t["NtAlpcCreateResourceReserve"] = [](Call& c) -> uint32_t {  // (port, flags, size, id*)
+        return c.Out(c.Arg(3), port_sections.next += 4) ? kSuccess : kAccessViolation;
+    };
+    t["NtAlpcDeleteResourceReserve"] = [](Call&) { return kSuccess; };
     t["NtAlpcCancelMessage"] = [](Call&) { return kSuccess; };
     t["NtAlpcDisconnectPort"] = [](Call&) { return kSuccess; };
     // (handle*, access, attributes, completion port, process, start, parameter, max, reserve, commit)
