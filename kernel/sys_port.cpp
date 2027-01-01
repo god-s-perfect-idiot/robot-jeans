@@ -141,6 +141,42 @@ uint32_t WriteMessage(AddressSpace& memory, const Message& m, uint32_t at, uint3
     return kSuccess;
 }
 
+// Delivers one outgoing message: a reply to whoever is waiting for its id, otherwise a new
+// request or datagram to the other end.
+uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, bool sync,
+              uint32_t* waiting_for) {
+    Message m;
+    if (!ReadMessage(c, send, &m)) return kAccessViolation;
+    uint32_t id;
+    std::memcpy(&id, &m.bytes[16], 4);
+    // A reply goes back to whoever is waiting for this message id.
+    std::shared_ptr<Port> waiter;
+    std::vector<std::shared_ptr<Port>> clients = {port->peer.lock()};
+    for (const auto& [handle, object] : c.process.handles)
+        if (auto other = std::dynamic_pointer_cast<Port>(object)) clients.push_back(other->peer.lock());
+    for (const auto& client : clients)
+        if (id && client && client->replies.count(id)) waiter = client;
+    if (waiter) {
+        m.id = id;
+        m.Stamp(kReply, c.process.id, c.thread.id);
+        waiter->replies[id] = std::move(m);
+    } else {
+        m.id = next_message++;
+        const bool request = sync || (m.Type() & 0xFF) != kDatagram;
+        m.Stamp(request ? kRequest : kDatagram, c.process.id, c.thread.id);
+        c.Memory().Put<uint32_t>(send + 16, m.id);
+        auto target = port->connection.lock();
+        if (!target) target = port->peer.lock();
+        if (!target) return 0xC0000037u;  // port disconnected
+        const auto server = port->peer.lock();
+        m.port_context = server ? server->context : 0;
+        m.from = port;
+        if (sync) port->replies[m.id].reset(), *waiting_for = m.id;
+        target->Deliver(std::move(m));
+    }
+    return kSuccess;
+}
+
 // (port, flags, send, send attributes, receive, receive length*, receive attributes, timeout*)
 uint32_t SendReceive(Call& c) {
     const auto port = c.As<Port>(c.Arg(0));
@@ -150,37 +186,8 @@ uint32_t SendReceive(Call& c) {
     const int64_t deadline = Deadline(c, c.Arg(7));
     const bool sync = flags & 0x20000;
     uint32_t waiting_for = 0;
-    if (send) {
-        Message m;
-        if (!ReadMessage(c, send, &m)) return kAccessViolation;
-        uint32_t id;
-        std::memcpy(&id, &m.bytes[16], 4);
-        // A reply goes back to whoever is waiting for this message id.
-        std::shared_ptr<Port> waiter;
-        std::vector<std::shared_ptr<Port>> clients = {port->peer.lock()};
-        for (const auto& [handle, object] : c.process.handles)
-            if (auto other = std::dynamic_pointer_cast<Port>(object)) clients.push_back(other->peer.lock());
-        for (const auto& client : clients)
-            if (id && client && client->replies.count(id)) waiter = client;
-        if (waiter) {
-            m.id = id;
-            m.Stamp(kReply, c.process.id, c.thread.id);
-            waiter->replies[id] = std::move(m);
-        } else {
-            m.id = next_message++;
-            const bool request = sync || (m.Type() & 0xFF) != kDatagram;
-            m.Stamp(request ? kRequest : kDatagram, c.process.id, c.thread.id);
-            c.Memory().Put<uint32_t>(send + 16, m.id);
-            auto target = port->connection.lock();
-            if (!target) target = port->peer.lock();
-            if (!target) return 0xC0000037;  // port disconnected
-            const auto server = port->peer.lock();
-            m.port_context = server ? server->context : 0;
-            m.from = port;
-            if (sync) port->replies[m.id].reset(), waiting_for = m.id;
-            target->Deliver(std::move(m));
-        }
-    }
+    if (send)
+        if (const uint32_t status = Send(c, port, send, sync, &waiting_for)) return status;
     if (!receive && !waiting_for) return kSuccess;
     AddressSpace* memory = &c.Memory();
     return c.Wait([=]() -> std::optional<uint32_t> {
@@ -601,6 +608,13 @@ void RegisterPortCalls(HandlerTable& t) {
     t["NtWaitForWorkViaWorkerFactory"] = [](Call& c) -> uint32_t {
         const auto factory = c.As<WorkerFactory>(c.Arg(0));
         if (!factory) return kInvalidHandle;
+        // Deferred work {message, port handle, flags}: a reply to send before sleeping.
+        if (const uint32_t work = c.Arg(4)) {
+            const uint32_t message = c.Memory().Get<uint32_t>(work);
+            const auto target = c.As<Port>(c.Memory().Get<uint32_t>(work + 4));
+            uint32_t waiting_for = 0;
+            if (message && target) Send(c, target, message, false, &waiting_for);
+        }
         factory->idle++;
         const uint32_t entries = c.Arg(1), count = c.Arg(2), removed = c.Arg(3);
         AddressSpace* memory = &c.Memory();

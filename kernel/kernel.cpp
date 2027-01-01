@@ -223,6 +223,12 @@ uint32_t Call::Wait(std::function<std::optional<uint32_t>()> poll) const {
 // ---- Kernel ---------------------------------------------------------------------------------
 
 Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
+    const size_t first = o.watch.find(':'), second = o.watch.find(':', first + 1);
+    watch_process_ = o.watch.substr(0, first);
+    watch_module_ = first == std::string::npos ? watch_process_
+                                               : o.watch.substr(first + 1, second - first - 1);
+    if (second != std::string::npos)
+        watch_value_ = static_cast<uint32_t>(std::stoul(o.watch.substr(second + 1), nullptr, 16));
     RegisterMemoryCalls(handlers_);
     RegisterObjectCalls(handlers_);
     RegisterRegistryCalls(handlers_);
@@ -397,6 +403,8 @@ void Kernel::BuildNamespace() {
     link(u"\\??\\PIPE", u"\\Device\\NamedPipe");
     device(u"\\Device\\KsecDD");
     device(u"\\Device\\CNG");
+    Insert(u"\\Device\\DeviceApi", std::make_shared<Directory>(), nullptr);
+    device(u"\\Device\\DeviceApi\\CMApi");  // the device manager's query interface
     Insert(u"\\SeRmCommandPort", MakeKernelPort(), nullptr);
     link(u"\\SystemRoot", u"\\Device\\HarddiskVolume1\\Windows");
     link(u"\\??\\C:", u"\\Device\\HarddiskVolume1");
@@ -482,7 +490,11 @@ void Kernel::RunSlice(Thread& t) {
         t.context.fpscr = jit.Fpscr();
     };
     while (stop_.empty() && !t.ended && !p.ended && !t.wait && !t.suspend && p.ticks) {
-        const auto why = jit.Run();
+        Dynarmic::HaltReason why{};
+        if (p.image_name == watch_process_)
+            why = WatchedStep(p);
+        else
+            why = jit.Run();
         jit.ClearHalt(Dynarmic::HaltReason::UserDefined1);
         jit.ClearHalt(Dynarmic::HaltReason::UserDefined2);
         if (p.counter_read) {
@@ -510,6 +522,26 @@ void Kernel::RunSlice(Thread& t) {
     }
     save();
     p.running = nullptr;
+}
+
+// Runs one instruction of the watched thread. Each time control comes back into the program's own
+// image from somewhere else, logs the call site it returned to and the value it got.
+Dynarmic::HaltReason Kernel::WatchedStep(Process& p) {
+    auto& jit = *p.jit;
+    const uint32_t from = jit.Regs()[15];
+    const auto why = jit.Step();
+    jit.ClearHalt(Dynarmic::HaltReason::Step);
+    const uint32_t pc = jit.Regs()[15];
+    const Process::Module* image = nullptr;
+    for (const auto& m : p.modules)
+        if (Fold(Widen(m.name)) == Fold(Widen(watch_module_))) image = &m;
+    const bool inside = image && pc - image->base < image->size;
+    bool& was_inside = watch_inside_[p.running->id];
+    if (inside && !was_inside && (!watch_value_ || jit.Regs()[0] == *watch_value_))
+        log(Format("WATCH %u returned to %s+0x%x with %x from %s", p.running->id, image->name.c_str(),
+                   pc - image->base, jit.Regs()[0], p.Describe(from).c_str()));
+    was_inside = inside;
+    return why;
 }
 
 void Kernel::SystemCall(Process& p, Thread& t) {
@@ -556,7 +588,7 @@ void Kernel::SystemCall(Process& p, Thread& t) {
 }
 
 void Kernel::Schedule() {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(300);
     int64_t idle_since = 0;
     while (stop_.empty()) {
         bool ran = false, alive = false;
@@ -583,7 +615,7 @@ void Kernel::Schedule() {
             }
         }
         if (!alive) return Stop("every thread has ended");
-        if (std::chrono::steady_clock::now() > deadline) return Stop("ran for 60 seconds");
+        if (std::chrono::steady_clock::now() > deadline) return Stop("ran for 300 seconds");
         if (ran) {
             idle_since = 0;
             continue;

@@ -283,6 +283,9 @@ struct Options {
     std::string program;   // image path under C:, with backslashes
     std::string overlay;   // a host file to appear in system32, for our own test programs
     bool trace = false;
+    // "process[:module[:value]]": single-step that process and log each return into the module
+    // (the program itself by default), or only returns of the given hex value.
+    std::string watch;
 };
 
 struct RunResult {
@@ -340,6 +343,10 @@ private:
     void Schedule();
     void RunSlice(Thread& thread);
     void SystemCall(Process& process, Thread& thread);
+    Dynarmic::HaltReason WatchedStep(Process& process);
+    std::string watch_process_, watch_module_;
+    std::optional<uint32_t> watch_value_;
+    std::map<uint32_t, bool> watch_inside_;  // by thread id
     void UpdateClock();
 
     std::map<uint32_t, std::string> call_names_;

@@ -451,7 +451,11 @@ void RegisterObjectCalls(HandlerTable& t) {
                              "NtAdjustPrivilegesToken", "NtAdjustGroupsToken",
                              "NtSetInformationToken", "NtFlushProcessWriteBuffers",
                              "NtSetDefaultHardErrorPort",
-                             "NtQueryDebugFilterState", "NtSetThreadExecutionState"})
+                             "NtQueryDebugFilterState", "NtSetThreadExecutionState",
+                             // Security auditing: there is no audit log.
+                             "NtPrivilegeObjectAuditAlarm", "NtPrivilegedServiceAuditAlarm",
+                             "NtOpenObjectAuditAlarm", "NtCloseObjectAuditAlarm",
+                             "NtDeleteObjectAuditAlarm"})
         t[name] = [](Call&) { return kSuccess; };
     t["NtCreatePagingFile"] = [](Call&) { return kSuccess; };
     t["NtPowerInformation"] = [](Call& c) -> uint32_t {
