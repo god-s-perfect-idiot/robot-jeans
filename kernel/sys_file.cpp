@@ -128,6 +128,45 @@ uint32_t Read(Call& c) {
     return Done(c, block, kSuccess, n);
 }
 
+// Answers "which provider implements this algorithm" for the crypto libraries with the built-in
+// one: a CRYPT_PROVIDER_REFS structure (public, from the SDK) written into the caller's buffer.
+// Request: magic, 0x20000, ..., word 4 = offset of the algorithm name, word 6 = interface.
+uint32_t ResolveProvider(Call& c) {
+    const uint32_t input = c.Arg(6), input_length = c.Arg(7), output = c.Arg(8), room = c.Arg(9);
+    const uint32_t name_at = c.Memory().Get<uint32_t>(input + 16);
+    const uint32_t interface = c.Memory().Get<uint32_t>(input + 24);
+    std::u16string algorithm;
+    for (uint32_t a = name_at; a + 1 < input_length && algorithm.size() < 64; a += 2) {
+        const char16_t ch = c.Memory().Get<uint16_t>(input + a);
+        if (!ch) break;
+        algorithm += ch;
+    }
+    std::vector<uint8_t> out(48);
+    auto word = [&](size_t at, uint32_t v) { std::memcpy(&out[at], &v, 4); };
+    auto text = [&](const std::u16string& value) {
+        const uint32_t at = out.size();  // pointers are offsets: the caller rebases them
+        const auto* bytes = reinterpret_cast<const uint8_t*>(value.c_str());
+        out.insert(out.end(), bytes, bytes + value.size() * 2 + 2);
+        out.resize((out.size() + 3) & ~size_t{3});
+        return at;
+    };
+    word(0, 1);            // one provider
+    word(4, 8);            // the array of pointers to providers
+    word(8, 12);           // its one entry
+    word(12, interface);
+    word(16, text(algorithm));
+    word(20, text(u"Microsoft Primitive Provider"));
+    word(32, 40);            // user-mode image: name, flags
+    word(40, text(u"bcryptprimitives.dll"));
+    if (room < out.size()) {
+        const uint32_t needed[2] = {kBufferTooSmall, uint32_t(out.size())};
+        c.Memory().Write(output, needed, sizeof needed);
+        return Done(c, c.Arg(4), kBufferOverflow, sizeof needed);
+    }
+    if (!c.Memory().Write(output, out.data(), out.size())) return kAccessViolation;
+    return Done(c, c.Arg(4), kSuccess, out.size());
+}
+
 // Matches the * and ? wildcards directory queries use.
 bool Matches(const char16_t* pattern, const char16_t* name) {
     if (!*pattern) return !*name;
@@ -395,6 +434,17 @@ void RegisterFileCalls(HandlerTable& t) {
             c.Memory().Write(c.Arg(8), bytes.data(), bytes.size());
             return Done(c, c.Arg(4), kSuccess, bytes.size());
         }
+        // 0x390402 carries several requests, told apart by the second word. 0x10500 asks to be
+        // told when the crypto configuration changes, which it never does. 0x20000 looks up the
+        // provider of an algorithm.
+        // 0x398000 registers the security authority with the crypto driver.
+        const uint32_t request = c.Arg(5) == 0x390402 ? c.Memory().Get<uint32_t>(c.Arg(6) + 4) : 0;
+        if (request == 0x20000) return ResolveProvider(c);
+        if (request == 0x10500 || c.Arg(5) == 0x398000) {
+            const std::vector<uint8_t> zero(std::min(c.Arg(9), 64u));
+            c.Memory().Write(c.Arg(8), zero.data(), zero.size());
+            return Done(c, c.Arg(4), kSuccess, zero.size());
+        }
         return Done(c, c.Arg(4), kNotSupported, 0);
     };
     // A server's named pipe can be created and listened on; no client can connect yet, so the
@@ -427,6 +477,7 @@ void RegisterFileCalls(HandlerTable& t) {
     t["NtOpenSection"] = OpenSection;
     t["NtMapViewOfSection"] = MapView;
     t["NtUnmapViewOfSection"] = UnmapView;
+    t["NtUnmapViewOfSectionEx"] = UnmapView;  // same first two arguments
     t["NtQuerySection"] = QuerySection;
 }
 

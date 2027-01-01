@@ -419,6 +419,10 @@ uint32_t QueryProcess(Call& c) {
         info[3] = info[4] = 8u << 20;   // peak and current working set
         return c.Reply(buffer, length, returned, info, std::min<uint32_t>(length, sizeof info));
     }
+    case 52: {  // mitigation policy: the input names the policy; none is on
+        const uint32_t info[2] = {c.Memory().Get<uint32_t>(buffer), 0};
+        return c.Reply(buffer, length, returned, info, sizeof info);
+    }
     case 4: {  // times: created, exited, kernel, user
         const int64_t times[4] = {p->threads.empty() ? SystemTime() : p->threads[0]->created, 0, 0, 0};
         return c.Reply(buffer, length, returned, times, sizeof times);

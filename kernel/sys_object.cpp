@@ -127,6 +127,45 @@ uint32_t QuerySystem(Call& c, bool extended) {
         const int64_t info[6] = {now, now, 0, 0, 0, 0};
         return reply(info, std::min<uint32_t>(length, sizeof info));
     }
+    case 5: {  // processes: one record each, its threads after it, then its name
+        std::vector<uint8_t> out;
+        size_t previous = 0;
+        for (const auto& p : c.kernel.processes) {
+            if (p->ended) continue;
+            std::vector<const Thread*> threads;
+            for (const auto& t : p->threads)
+                if (!t->ended) threads.push_back(t.get());
+            const std::u16string image = Widen(p->image_name);
+            const size_t at = out.size(), name = 0xB8 + 0x40 * threads.size();
+            out.resize(at + ((name + image.size() * 2 + 2 + 7) & ~size_t{7}));
+            auto put = [&](size_t offset, uint32_t v) { std::memcpy(&out[at + offset], &v, 4); };
+            if (at) {
+                const uint32_t next = at - previous;
+                std::memcpy(&out[previous], &next, 4);
+            }
+            previous = at;
+            put(0x04, threads.size());
+            put(0x38, image.size() * 2 | (image.size() * 2 + 2) << 16);
+            put(0x3C, buffer + at + name);
+            std::memcpy(&out[at + name], image.data(), image.size() * 2);
+            put(0x40, 8);
+            put(0x44, p->id);
+            put(0x48, p->parent_id);
+            put(0x4C, p->handles.size());
+            put(0x50, p->session);
+            for (size_t i = 0; i < threads.size(); i++) {
+                const size_t t = 0xB8 + 0x40 * i;
+                put(t + 0x20, p->id);
+                put(t + 0x24, threads[i]->id);
+                put(t + 0x28, 8);
+                put(t + 0x2C, 8);
+                put(t + 0x34, threads[i]->wait ? 5 : 2);  // waiting or running
+            }
+        }
+        c.Out(returned, out.size());
+        if (length < out.size()) return kInfoLengthMismatch;
+        return c.Memory().Write(buffer, out.data(), out.size()) ? kSuccess : kAccessViolation;
+    }
     case 9: {  // global flags: none
         const uint32_t flags = 0;
         return reply(&flags, sizeof flags);
