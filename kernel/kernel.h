@@ -151,6 +151,7 @@ struct Thread : Object {
     const char* Type() const override { return "Thread"; }
     uint32_t id = 0, teb = 0, suspend = 0, exit_status = 0;
     bool ended = false, alerted = false;
+    const int64_t created = SystemTime();
     Process* process = nullptr;
     Context context;
     // Set while a system call is waiting. Returns the status once the wait is over.

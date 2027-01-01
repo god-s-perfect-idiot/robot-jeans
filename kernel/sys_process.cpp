@@ -380,6 +380,10 @@ uint32_t QueryProcess(Call& c) {
                                   p->parent_id};
         return c.Reply(buffer, length, returned, info, sizeof info);
     }
+    case 4: {  // times: created, exited, kernel, user
+        const int64_t times[4] = {p->threads.empty() ? SystemTime() : p->threads[0]->created, 0, 0, 0};
+        return c.Reply(buffer, length, returned, times, sizeof times);
+    }
     case 7: case 26: case 30: case 31:  // debugger, WoW64, debug object, debug flags
         value = kind == 31;
         return word();
@@ -431,6 +435,14 @@ uint32_t QueryThread(Call& c) {
         const uint32_t info[7] = {t->ended ? t->exit_status : kPending, t->teb, t->process->id,
                                   t->id, 1, 8, 0};
         return c.Reply(buffer, length, returned, info, sizeof info);
+    }
+    if (kind == 1) {  // times: created, exited, kernel, user
+        const int64_t times[4] = {t->created, 0, 0, 0};
+        return c.Reply(buffer, length, returned, times, sizeof times);
+    }
+    if (kind == 20) {  // has it terminated
+        value = t->ended;
+        return c.Reply(buffer, length, returned, &value, sizeof value);
     }
     if (kind == 12 || kind == 16 || kind == 17) {  // last thread, I/O pending, hidden
         if (kind == 12) {

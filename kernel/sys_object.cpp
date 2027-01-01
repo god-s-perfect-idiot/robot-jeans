@@ -343,6 +343,10 @@ void RegisterObjectCalls(HandlerTable& t) {
             return std::nullopt;
         });
     };
+    t["NtAllocateLocallyUniqueId"] = [](Call& c) -> uint32_t {
+        static uint64_t next = 0x10000;
+        return c.Memory().Put(c.Arg(0), ++next) ? kSuccess : kAccessViolation;
+    };
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 
     t["NtCreateIoCompletion"] = [](Call& c) { return Create(c, std::make_shared<IoCompletion>()); };

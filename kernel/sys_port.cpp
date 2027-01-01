@@ -62,6 +62,7 @@ struct Message {
     std::vector<uint8_t> bytes;  // header and data
     uint32_t id = 0, port_context = 0;
     std::shared_ptr<Port> from;  // the client port, for requests
+    uint32_t view_base = 0, view_size = 0;  // a client's shared view, as the receiver sees it
 
     uint16_t Type() const { uint16_t t; std::memcpy(&t, &bytes[4], 2); return t; }
     void Stamp(uint16_t type, uint32_t process, uint32_t thread) {
@@ -72,12 +73,21 @@ struct Message {
     }
 };
 
+// A connecting client may offer a section to be mapped into both ends, for large arguments.
+struct PortView {
+    std::shared_ptr<Section> section;
+    uint32_t offset = 0, size = 0, server_base = 0;
+};
+
 struct Port : Object {
     const char* Type() const override { return "ALPC Port"; }
     std::deque<Message> queue;
     std::weak_ptr<Port> peer;         // client <-> server communication port
     std::weak_ptr<Port> connection;   // the named port behind a communication port
     uint32_t context = 0;             // chosen by the server when it accepts
+    uint32_t max_message = 0x148;
+    PortView view;
+    std::weak_ptr<Process> owner;  // of a named port
     std::shared_ptr<IoCompletion> completion;
     uint32_t key = 0;
     std::map<uint32_t, std::optional<Message>> replies;  // requests this port is waiting on
@@ -113,12 +123,17 @@ uint32_t WriteMessage(AddressSpace& memory, const Message& m, uint32_t at, uint3
     if (attributes) {
         const uint32_t allocated = memory.Get<uint32_t>(attributes);
         uint32_t valid = 0;
+        if (m.view_base && (allocated & 0x40000000)) {  // view: flags, section, base, size
+            const uint32_t words[4] = {0, 0, m.view_base, m.view_size};
+            memory.Write(attributes + 8 + (allocated & 0x80000000 ? 12 : 0), words, sizeof words);
+            valid |= 0x40000000;
+        }
         if (allocated & 0x20000000) {  // context: port, message, sequence, message id, callback id
             const uint32_t offset =
                 8 + (allocated & 0x80000000 ? 12 : 0) + (allocated & 0x40000000 ? 16 : 0);
             const uint32_t words[5] = {m.port_context, 0, m.id, m.id, 0};
             memory.Write(attributes + offset, words, sizeof words);
-            valid = 0x20000000;
+            valid |= 0x20000000;
         }
         memory.Put<uint32_t>(attributes + 4, valid);
     }
@@ -261,6 +276,17 @@ uint32_t Connect(Call& c) {
     });
 }
 
+uint32_t MapPortView(Process& process, const PortView& view) {
+    uint32_t base = process.space.Reserve(0, view.size, kReadWrite, kMemMapped);
+    if (!base) return 0;
+    if (!process.space.MapShared(base, view.size, view.section->fd, view.offset, kReadWrite)) {
+        process.space.Release(base, view.size);
+        return 0;
+    }
+    process.views[base] = view.section;
+    return base;
+}
+
 // NtConnectPort(handle*, name*, quality of service, client view, [sid,] server view, max message*,
 // information, information length*): the information travels in a connection request.
 uint32_t LegacyConnect(Call& c, bool secure) {
@@ -271,9 +297,26 @@ uint32_t LegacyConnect(Call& c, bool secure) {
     if (!server || !rest.empty()) return kNameNotFound;
     const int shift = secure;
     const uint32_t handle_out = c.Arg(0), info = c.Arg(6 + shift), length = c.Arg(7 + shift);
+    c.Out(c.Arg(5 + shift), server->max_message);  // callers check this
     const uint32_t bytes = length ? std::min(c.Memory().Get<uint32_t>(length), 1024u) : 0;
     auto client = std::make_shared<Port>();
     client->connection = server;
+    // PORT_VIEW: length, section handle, offset, size, our base, their base.
+    if (const uint32_t view = c.Arg(3)) {
+        PortView& v = client->view;
+        v.section = c.As<Section>(c.Memory().Get<uint32_t>(view + 4));
+        if (!v.section || v.section->fd < 0) return kInvalidHandle;
+        v.offset = c.Memory().Get<uint32_t>(view + 8);
+        v.size = c.Memory().Get<uint32_t>(view + 12);
+        if (!v.size) v.size = v.section->size;
+        v.size = (v.size + kPage - 1) & ~(kPage - 1);
+        const uint32_t mine = MapPortView(c.process, v);
+        if (!mine) return kNoMemory;
+        if (const auto owner = server->owner.lock()) v.server_base = MapPortView(*owner, v);
+        c.Out(view + 12, v.size);
+        c.Out(view + 16, mine);
+        c.Out(view + 20, v.server_base);
+    }
     Message m;
     m.bytes.assign(kHeader + bytes, 0);
     const uint16_t data = bytes, total = kHeader + bytes;
@@ -283,6 +326,8 @@ uint32_t LegacyConnect(Call& c, bool secure) {
     m.id = next_message++;
     m.Stamp(kConnectionRequest, c.process.id, c.thread.id);
     m.from = client;
+    m.view_base = client->view.server_base;
+    m.view_size = client->view.size;
     const uint32_t id = m.id;
     connecting[id] = client;
     client->replies[id].reset();
@@ -318,6 +363,10 @@ uint32_t LegacyAccept(Call& c) {
     server->peer = client;
     server->context = c.Arg(1);
     client->peer = server;
+    if (const uint32_t remote = c.Arg(5); remote && client->view.server_base) {
+        c.Out(remote + 4, client->view.size);  // REMOTE_PORT_VIEW: length, size, base
+        c.Out(remote + 8, client->view.server_base);
+    }
     m.id = id;
     m.Stamp(kReply, c.process.id, c.thread.id);
     client->replies[id] = std::move(m);
@@ -376,9 +425,22 @@ uint32_t Accept(Call& c) {
     return c.Return(c.Arg(0), server) ? kSuccess : kAccessViolation;
 }
 
+// NtCreatePort(handle*, attributes, max information, max message, pool)
+uint32_t CreatePort(Call& c);
+uint32_t CreateLegacyPort(Call& c) {
+    const uint32_t max_message = c.Arg(3), handle_out = c.Arg(0);
+    const uint32_t status = CreatePort(c);
+    if (status == kSuccess && max_message)
+        if (const auto port = c.As<Port>(c.Memory().Get<uint32_t>(handle_out)))
+            port->max_message = max_message;
+    return status;
+}
+
 // (handle*, object attributes, port attributes)
 uint32_t CreatePort(Call& c) {
     auto port = std::make_shared<Port>();
+    for (const auto& p : c.kernel.processes)
+        if (p.get() == &c.process) port->owner = p;
     const std::u16string path = c.Path(c.Arg(1));
     if (!path.empty()) {
         const uint32_t status = c.kernel.Insert(path, port, nullptr);
@@ -421,7 +483,7 @@ void RegisterPortCalls(HandlerTable& t) {
     t["NtRequestWaitReplyPort"] = RequestWaitReply;
     t["NtReplyWaitReceivePort"] = [](Call& c) { return ReplyWaitReceive(c, false); };
     t["NtReplyWaitReceivePortEx"] = [](Call& c) { return ReplyWaitReceive(c, true); };
-    t["NtCreatePort"] = CreatePort;  // the older interface to the same object
+    t["NtCreatePort"] = CreateLegacyPort;  // the older interface to the same object
     t["NtAlpcSendWaitReceivePort"] = SendReceive;
     t["NtAlpcConnectPort"] = Connect;
     t["NtAlpcAcceptConnectPort"] = Accept;
