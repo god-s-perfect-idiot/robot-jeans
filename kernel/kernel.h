@@ -275,6 +275,7 @@ void RegisterFileCalls(HandlerTable&);
 void RegisterProcessCalls(HandlerTable&);
 void RegisterPortCalls(HandlerTable&);
 Ref MakeKernelPort();
+int AnonymousFile();  // for memory shared between guest processes
 
 // ---- the kernel -----------------------------------------------------------------------------
 

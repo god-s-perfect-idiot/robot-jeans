@@ -16,6 +16,7 @@
 namespace rj {
 namespace {
 
+
 // IO_STATUS_BLOCK: status, information.
 uint32_t Done(Call& c, uint32_t block, uint32_t status, uint32_t information) {
     c.Out(block, status);
@@ -280,19 +281,6 @@ uint32_t PeField(const std::vector<uint8_t>& file, uint32_t offset, int bytes = 
     return v;
 }
 
-// A file with no name, to be mapped into several guest processes at once.
-int AnonymousFile() {
-#ifdef __linux__
-    return syscall(SYS_memfd_create, "rj-section", 0);
-#else
-    const char* tmp = std::getenv("TMPDIR");
-    std::string path = std::string(tmp ? tmp : "/tmp") + "/rj-section-XXXXXX";
-    const int fd = mkstemp(path.data());
-    if (fd >= 0) unlink(path.c_str());
-    return fd;
-#endif
-}
-
 uint32_t CreateSection(Call& c) {
     const uint32_t handle_out = c.Arg(0), attributes = c.Arg(2), size_ptr = c.Arg(3),
                    protect = c.Arg(4), flags = c.Arg(5), file_handle = c.Arg(6);
@@ -413,6 +401,22 @@ uint32_t QuerySection(Call& c) {
     return c.Reply(c.Arg(2), c.Arg(3), c.Arg(4), info, sizeof info);
 }
 
+}  // namespace
+
+// A file with no name, to be mapped into several guest processes at once.
+int AnonymousFile() {
+#ifdef __linux__
+    return syscall(SYS_memfd_create, "rj-section", 0);
+#else
+    const char* tmp = std::getenv("TMPDIR");
+    std::string path = std::string(tmp ? tmp : "/tmp") + "/rj-section-XXXXXX";
+    const int fd = mkstemp(path.data());
+    if (fd >= 0) unlink(path.c_str());
+    return fd;
+#endif
+}
+
+namespace {
 }  // namespace
 
 void RegisterFileCalls(HandlerTable& t) {

@@ -648,6 +648,14 @@ void RegisterProcessCalls(HandlerTable& t) {
         const auto thread = c.As<Thread>(c.Arg(0));
         return thread && thread->impersonating ? OpenToken(c, c.Arg(4)) : kNoToken;
     };
+    // Tokens carry no identity here: every one reads back as the system account.
+    t["NtCreateToken"] = [](Call& c) { return OpenToken(c, c.Arg(0)); };
+    t["NtCreateTokenEx"] = t["NtCreateToken"];
+    t["NtCreateLowBoxToken"] = t["NtCreateToken"];
+    t["NtFilterToken"] = [](Call& c) { return OpenToken(c, c.Arg(5)); };
+    t["NtCompareTokens"] = [](Call& c) -> uint32_t {
+        return c.Memory().Put<uint8_t>(c.Arg(2), 1) ? kSuccess : kAccessViolation;
+    };
     t["NtDuplicateToken"] = [](Call& c) { return OpenToken(c, c.Arg(5)); };
     t["NtQueryInformationToken"] = QueryToken;
     // (handle*, port, message, flags, access, attributes): the client id is in the message.

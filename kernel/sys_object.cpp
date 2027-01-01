@@ -468,6 +468,31 @@ void RegisterObjectCalls(HandlerTable& t) {
     t["NtAccessCheckByType"] = allow(3, 9);
     t["NtAccessCheckAndAuditAlarm"] = allow(5, 8);
     t["NtAccessCheckByTypeAndAuditAlarm"] = allow(6, 13);
+    // (handle, class, buffer, length, returned*): basic, name, type and handle flags.
+    t["NtQueryObject"] = [](Call& c) -> uint32_t {
+        const Ref object = c.Handle(c.Arg(0));
+        if (!object) return kInvalidHandle;
+        const uint32_t kind = c.Arg(1), buffer = c.Arg(2), length = c.Arg(3);
+        if (kind == 0) {  // attributes, access, handle count, reference count
+            uint32_t info[14] = {0, 0x1F0000, 1, 2};
+            return c.Reply(buffer, length, c.Arg(4), info, sizeof info);
+        }
+        if (kind == 4) {
+            const uint8_t flags[2] = {};
+            return c.Reply(buffer, length, c.Arg(4), flags, sizeof flags);
+        }
+        if (kind != 1 && kind != 2) return kInvalidInfoClass;
+        const std::u16string text = kind == 1 ? object->name : Widen(object->Type());
+        const uint32_t header = kind == 1 ? 8 : 0x60, size = header + text.size() * 2 + 2;
+        c.Out(c.Arg(4), size);
+        if (length < size) return kInfoLengthMismatch;
+        std::vector<uint8_t> out(size);
+        const uint32_t counts = text.size() * 2 | (text.size() * 2 + 2) << 16, at = buffer + header;
+        std::memcpy(&out[0], &counts, 4);
+        std::memcpy(&out[4], &at, 4);
+        std::memcpy(&out[header], text.data(), text.size() * 2);
+        return c.Memory().Write(buffer, out.data(), size) ? kSuccess : kAccessViolation;
+    };
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 
     t["NtCreateIoCompletion"] = [](Call& c) { return Create(c, std::make_shared<IoCompletion>()); };

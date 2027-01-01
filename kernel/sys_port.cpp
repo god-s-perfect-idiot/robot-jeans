@@ -1,5 +1,7 @@
 // The thread pool's kernel side (worker factories, completion ports, wait completion packets)
 // and message ports.
+#include <unistd.h>
+
 #include <algorithm>
 
 #include "kernel.h"
@@ -63,6 +65,7 @@ struct Message {
     uint32_t id = 0, port_context = 0;
     std::shared_ptr<Port> from;  // the client port, for requests
     uint32_t view_base = 0, view_size = 0;  // a client's shared view, as the receiver sees it
+    std::shared_ptr<Section> section;  // data passed by reference: mapped when received
 
     uint16_t Type() const { uint16_t t; std::memcpy(&t, &bytes[4], 2); return t; }
     void Stamp(uint16_t type, uint32_t process, uint32_t thread) {
@@ -111,9 +114,35 @@ bool ReadMessage(Call& c, uint32_t at, Message* m) {
     return c.Memory().Read(at, m->bytes.data(), m->bytes.size());
 }
 
+// Data too large for a message travels in a port section: the sender maps a view, fills it and
+// names it in a "view" message attribute; the receiver gets its own view of the same memory.
+struct PortSections {
+    std::map<uint32_t, std::shared_ptr<Section>> sections;  // by ALPC section handle
+    std::map<std::pair<Process*, uint32_t>, std::shared_ptr<Section>> views;  // by process and base
+    uint32_t next = 0x10;
+} port_sections;
+
+uint32_t MapSection(Process& process, const std::shared_ptr<Section>& section) {
+    const uint32_t size = static_cast<uint32_t>(section->size);
+    const uint32_t base = process.space.Reserve(0, size, kReadWrite, kMemMapped);
+    if (!base) return 0;
+    if (!process.space.MapShared(base, size, section->fd, 0, kReadWrite)) {
+        process.space.Release(base, size);
+        return 0;
+    }
+    process.views[base] = section;
+    port_sections.views[{&process, base}] = section;
+    return base;
+}
+
+// Offset of the view attribute among those the caller made room for.
+uint32_t ViewAttribute(uint32_t attributes, uint32_t allocated) {
+    return attributes + 8 + (allocated & 0x80000000 ? 12 : 0);
+}
+
 // Copies a message out, with the context attribute if the receiver asked for it.
 uint32_t WriteMessage(AddressSpace& memory, const Message& m, uint32_t at, uint32_t length_pointer,
-                      uint32_t attributes) {
+                      uint32_t attributes, Process* receiver = nullptr) {
     if (at) {
         if (length_pointer) {
             if (memory.Get<uint32_t>(length_pointer) < m.bytes.size()) return kBufferTooSmall;
@@ -127,6 +156,12 @@ uint32_t WriteMessage(AddressSpace& memory, const Message& m, uint32_t at, uint3
         if (m.view_base && (allocated & 0x40000000)) {  // view: flags, section, base, size
             const uint32_t words[4] = {0, 0, m.view_base, m.view_size};
             memory.Write(attributes + 8 + (allocated & 0x80000000 ? 12 : 0), words, sizeof words);
+            valid |= 0x40000000;
+        }
+        if (m.section && receiver && (allocated & 0x40000000)) {
+            const uint32_t words[4] = {0, 0, MapSection(*receiver, m.section),
+                                       static_cast<uint32_t>(m.section->size)};
+            memory.Write(ViewAttribute(attributes, allocated), words, sizeof words);
             valid |= 0x40000000;
         }
         if (allocated & 0x20000000) {  // context: port, message, sequence, message id, callback id
@@ -143,10 +178,16 @@ uint32_t WriteMessage(AddressSpace& memory, const Message& m, uint32_t at, uint3
 
 // Delivers one outgoing message: a reply to whoever is waiting for its id, otherwise a new
 // request or datagram to the other end.
-uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, bool sync,
-              uint32_t* waiting_for) {
+uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, uint32_t attributes,
+              bool sync, uint32_t* waiting_for) {
     Message m;
     if (!ReadMessage(c, send, &m)) return kAccessViolation;
+    if (attributes && (c.Memory().Get<uint32_t>(attributes + 4) & 0x40000000)) {
+        const uint32_t view = ViewAttribute(attributes, c.Memory().Get<uint32_t>(attributes));
+        const uint32_t base = c.Memory().Get<uint32_t>(view + 8);
+        const auto found = port_sections.views.find({&c.process, base});
+        if (found != port_sections.views.end()) m.section = found->second;
+    }
     uint32_t id;
     std::memcpy(&id, &m.bytes[16], 4);
     // A reply goes back to whoever is waiting for this message id.
@@ -187,20 +228,21 @@ uint32_t SendReceive(Call& c) {
     const bool sync = flags & 0x20000;
     uint32_t waiting_for = 0;
     if (send)
-        if (const uint32_t status = Send(c, port, send, sync, &waiting_for)) return status;
+        if (const uint32_t status = Send(c, port, send, c.Arg(3), sync, &waiting_for)) return status;
     if (!receive && !waiting_for) return kSuccess;
     AddressSpace* memory = &c.Memory();
+    Process* receiver = &c.process;
     return c.Wait([=]() -> std::optional<uint32_t> {
         if (waiting_for) {
             auto& reply = port->replies[waiting_for];
             if (reply) {
-                const uint32_t status = WriteMessage(*memory, *reply, receive, length, attributes);
+                const uint32_t status = WriteMessage(*memory, *reply, receive, length, attributes, receiver);
                 port->replies.erase(waiting_for);
                 return status;
             }
         } else if (!port->queue.empty()) {
             const uint32_t status =
-                WriteMessage(*memory, port->queue.front(), receive, length, attributes);
+                WriteMessage(*memory, port->queue.front(), receive, length, attributes, receiver);
             if (status == kSuccess) port->queue.pop_front();
             return status;
         }
@@ -571,6 +613,42 @@ void RegisterPortCalls(HandlerTable& t) {
         if (kind == 1) return c.Reply(c.Arg(3), length, c.Arg(5), &modified, sizeof modified);
         return kInvalidInfoClass;
     };
+    // (port, flags, section, size, port section handle*, actual size*)
+    t["NtAlpcCreatePortSection"] = [](Call& c) -> uint32_t {
+        auto section = std::make_shared<Section>();
+        section->size = (c.Arg(3) + 0xFFFFull) & ~0xFFFFull;
+        if (!section->size || section->size > (64u << 20)) return kInvalidParameter;
+        section->fd = AnonymousFile();
+        if (section->fd < 0 || ftruncate(section->fd, section->size) != 0) return kNoMemory;
+        const uint32_t handle = port_sections.next += 4;
+        port_sections.sections[handle] = section;
+        c.Out(c.Arg(4), handle);
+        c.Out(c.Arg(5), section->size);
+        return kSuccess;
+    };
+    // (port, flags, view attribute {flags, section handle, base, size})
+    t["NtAlpcCreateSectionView"] = [](Call& c) -> uint32_t {
+        const uint32_t view = c.Arg(2);
+        const auto found = port_sections.sections.find(c.Memory().Get<uint32_t>(view + 4));
+        if (found == port_sections.sections.end()) return kInvalidHandle;
+        const uint32_t base = MapSection(c.process, found->second);
+        if (!base) return kNoMemory;
+        c.Out(view + 8, base);
+        c.Out(view + 12, found->second->size);
+        return kSuccess;
+    };
+    t["NtAlpcDeleteSectionView"] = [](Call& c) -> uint32_t {  // (port, flags, base)
+        const uint32_t base = c.Arg(2);
+        const auto found = port_sections.views.find({&c.process, base});
+        if (found == port_sections.views.end()) return kInvalidParameter;
+        c.process.space.Release(base, static_cast<uint32_t>(found->second->size));
+        c.process.views.erase(base);
+        port_sections.views.erase(found);
+        return kSuccess;
+    };
+    t["NtAlpcDeletePortSection"] = [](Call& c) -> uint32_t {  // (port, flags, handle)
+        return port_sections.sections.erase(c.Arg(2)) ? kSuccess : kInvalidHandle;
+    };
     t["NtAlpcCancelMessage"] = [](Call&) { return kSuccess; };
     t["NtAlpcDisconnectPort"] = [](Call&) { return kSuccess; };
     // (handle*, access, attributes, completion port, process, start, parameter, max, reserve, commit)
@@ -619,7 +697,7 @@ void RegisterPortCalls(HandlerTable& t) {
             const uint32_t message = c.Memory().Get<uint32_t>(work);
             const auto target = c.As<Port>(c.Memory().Get<uint32_t>(work + 4));
             uint32_t waiting_for = 0;
-            if (message && target) Send(c, target, message, false, &waiting_for);
+            if (message && target) Send(c, target, message, 0, false, &waiting_for);
         }
         factory->idle++;
         const uint32_t entries = c.Arg(1), count = c.Arg(2), removed = c.Arg(3);
