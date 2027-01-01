@@ -1,17 +1,23 @@
 # Milestone 4: session start
 
-Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel, on the Mac and in the app on
-a Galaxy S24 (2.6 s there, 799 system calls, 90 different).
+Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel. Work has since carried the
+same boot further, on the Mac and in the app on a Galaxy S24 (5.3 s there, about 21,000 system
+calls, 125 different).
 
-## What the boot does now
+## How far the boot gets
 
-| Process | How far it gets |
+| Process | State |
 |---|---|
-| `smss.exe` (master) | Runs its initialisation, creates `\KnownDlls`, starts its message port |
-| `BootPrep.exe` | Runs and exits with an error (`c0000034` on the phone, `c00000bb` on the Mac). It tries to write to the data partition, which we do not support |
-| `smss.exe` (session 0) | Connects back to the master, starts the next two |
-| `csrss.exe` | Loads `basesrv` and `winsrv`, creates its ports, waits for requests |
-| `wininit.exe` | Starts, then exits with `c0000008` (invalid handle). **Next problem to solve** |
+| `smss.exe` (master) | Running |
+| `BootPrep.exe` | Exits with an error. It writes to the data partition, which we do not support |
+| `smss.exe` (session 0) | Does its job and exits cleanly |
+| `csrss.exe` | Running, serving requests |
+| `wininit.exe` | Starts `services.exe` and `lsass.exe`, then exits with `0x57` (invalid parameter). **Next problem** |
+| `services.exe` | Running. No services started yet |
+| `lsass.exe` | Running as a security server |
+
+`wininit.exe` fails with no failed system call just before it, so finding the cause means reading
+its code between resuming `services.exe` and reporting the error to the event log.
 
 No screen output yet. `win32k` (windows, drawing, input) is not started at all.
 
@@ -36,12 +42,13 @@ No screen output yet. `win32k` (windows, drawing, input) is not started at all.
 ## Shortcuts that will need replacing
 
 - One host thread runs every guest thread in turn.
-- No security: every access succeeds, and every process runs as the system account.
+- No security: every access and privilege check succeeds, and every process is the system account.
 - The C: volume is read only. The registry changes in memory and is not saved.
 - Inherited handles: a child that asks gets all of its parent's handles.
-- ALPC covers connect, accept, send, receive and reply. No shared views, handle passing or
-  port-closed notices.
+- ALPC covers connect, accept, send, receive, reply and a client's shared view. No handle passing
+  or port-closed notices. The security monitor's side of its handshake with `lsass.exe` is faked.
 - Asynchronous I/O, APCs and guest exception delivery are missing.
-- Named pipes, mailslots and the console driver do not work.
+- Named pipes can be created by a server but nothing can connect. Mailslots and the console driver
+  do not work.
 - Some calls only report success; see the lists in `sys_object.cpp` and `sys_process.cpp`.
 - Page protections are not enforced.
