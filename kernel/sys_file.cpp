@@ -130,6 +130,7 @@ uint32_t Read(Call& c) {
 
 // Answers "which provider implements this algorithm" for the crypto libraries with the built-in
 // one: a CRYPT_PROVIDER_REFS structure (public, from the SDK) written into the caller's buffer.
+// Pointers are offsets from the start of the buffer, which bcrypt.dll rebases; ~0 means null.
 // Request: magic, 0x20000, ..., word 4 = offset of the algorithm name, word 6 = interface.
 uint32_t ResolveProvider(Call& c) {
     const uint32_t input = c.Arg(6), input_length = c.Arg(7), output = c.Arg(8), room = c.Arg(9);
@@ -144,18 +145,20 @@ uint32_t ResolveProvider(Call& c) {
     std::vector<uint8_t> out(48);
     auto word = [&](size_t at, uint32_t v) { std::memcpy(&out[at], &v, 4); };
     auto text = [&](const std::u16string& value) {
-        const uint32_t at = out.size();  // pointers are offsets: the caller rebases them
+        const uint32_t at = out.size();
         const auto* bytes = reinterpret_cast<const uint8_t*>(value.c_str());
         out.insert(out.end(), bytes, bytes + value.size() * 2 + 2);
         out.resize((out.size() + 3) & ~size_t{3});
         return at;
     };
     word(0, 1);            // one provider
-    word(4, 8);            // the array of pointers to providers
+    word(4, 8);             // the array of pointers to providers
     word(8, 12);           // its one entry
     word(12, interface);
     word(16, text(algorithm));
     word(20, text(u"Microsoft Primitive Provider"));
+    word(28, ~0u);          // no properties
+    word(36, ~0u);          // no kernel-mode image
     word(32, 40);            // user-mode image: name, flags
     word(40, text(u"bcryptprimitives.dll"));
     if (room < out.size()) {

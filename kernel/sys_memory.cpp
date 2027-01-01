@@ -132,6 +132,9 @@ void RegisterMemoryCalls(HandlerTable& t) {
         return Allocate(c, c.Arg(1), c.Arg(3), c.Arg(4), c.Arg(5));
     };
     t["NtFreeVirtualMemory"] = Free;
+    // Guest memory is never paged out by us, so locking it changes nothing.
+    t["NtLockVirtualMemory"] = [](Call&) { return kSuccess; };
+    t["NtUnlockVirtualMemory"] = t["NtLockVirtualMemory"];
     t["NtQueryVirtualMemory"] = Query;
     t["NtProtectVirtualMemory"] = Protect;
     t["NtReadVirtualMemory"] = [](Call& c) { return Copy(c, false); };
