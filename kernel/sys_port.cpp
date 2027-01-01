@@ -88,6 +88,7 @@ struct Port : Object {
     uint32_t max_message = 0x148;
     PortView view;
     std::weak_ptr<Process> owner;  // of a named port
+    bool kernel = false;           // served by us: connections are accepted at once
     std::shared_ptr<IoCompletion> completion;
     uint32_t key = 0;
     std::map<uint32_t, std::optional<Message>> replies;  // requests this port is waiting on
@@ -238,9 +239,10 @@ std::map<uint32_t, std::weak_ptr<Port>> connecting;
 
 // (handle*, name*, object attributes, port attributes, flags, required sid, message, length*,
 // send attributes, receive attributes, timeout*)
-uint32_t Connect(Call& c) {
+uint32_t Connect(Call& c, bool extended) {
     std::u16string rest;
-    c.kernel.last_path = c.Text(c.Arg(1));
+    // The extended form names the port with object attributes instead of a string.
+    c.kernel.last_path = extended ? c.Path(c.Arg(1)) : c.Text(c.Arg(1));
     const auto server = std::dynamic_pointer_cast<Port>(c.kernel.Lookup(c.kernel.last_path, &rest));
     if (!server || !rest.empty()) return kNameNotFound;
     auto client = std::make_shared<Port>();
@@ -332,7 +334,8 @@ uint32_t LegacyConnect(Call& c, bool secure) {
     const uint32_t id = m.id;
     connecting[id] = client;
     client->replies[id].reset();
-    server->Deliver(std::move(m));
+    if (server->kernel) client->replies[id] = m;
+    else server->Deliver(std::move(m));
     Process* process = &c.process;
     return c.Wait([=]() -> std::optional<uint32_t> {
         if (client->refused) return *client->refused;
@@ -475,6 +478,13 @@ uint32_t RemoveCompletions(Call& c, const std::shared_ptr<IoCompletion>& port, u
 
 }  // namespace
 
+// A port the real kernel serves itself, such as the security monitor's.
+Ref MakeKernelPort() {
+    auto port = std::make_shared<Port>();
+    port->kernel = true;
+    return port;
+}
+
 void RegisterPortCalls(HandlerTable& t) {
     t["NtAlpcCreatePort"] = CreatePort;
     t["NtConnectPort"] = [](Call& c) { return LegacyConnect(c, false); };
@@ -486,7 +496,8 @@ void RegisterPortCalls(HandlerTable& t) {
     t["NtReplyWaitReceivePortEx"] = [](Call& c) { return ReplyWaitReceive(c, true); };
     t["NtCreatePort"] = CreateLegacyPort;  // the older interface to the same object
     t["NtAlpcSendWaitReceivePort"] = SendReceive;
-    t["NtAlpcConnectPort"] = Connect;
+    t["NtAlpcConnectPort"] = [](Call& c) { return Connect(c, false); };
+    t["NtAlpcConnectPortEx"] = [](Call& c) { return Connect(c, true); };
     t["NtAlpcAcceptConnectPort"] = Accept;
     t["NtAlpcSetInformation"] = [](Call& c) -> uint32_t {
         const auto port = c.As<Port>(c.Arg(0));

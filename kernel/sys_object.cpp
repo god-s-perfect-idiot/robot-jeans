@@ -379,6 +379,8 @@ void RegisterObjectCalls(HandlerTable& t) {
         c.Out(c.Arg(7), kSuccess);
         return kSuccess;
     };
+    // No cached language settings: callers read the registry themselves.
+    t["NtGetMUIRegistryInfo"] = [](Call&) { return kNotSupported; };
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 
     t["NtCreateIoCompletion"] = [](Call& c) { return Create(c, std::make_shared<IoCompletion>()); };
@@ -413,7 +415,8 @@ void RegisterObjectCalls(HandlerTable& t) {
                              "NtInitializeRegistry", "NtSetSystemInformation", "NtTestAlert",
                              "NtAdjustPrivilegesToken", "NtAdjustGroupsToken",
                              "NtSetInformationToken", "NtFlushProcessWriteBuffers",
-                             "NtSetDefaultHardErrorPort"})
+                             "NtSetDefaultHardErrorPort",
+                             "NtQueryDebugFilterState", "NtSetThreadExecutionState"})
         t[name] = [](Call&) { return kSuccess; };
     t["NtCreatePagingFile"] = [](Call&) { return kSuccess; };
     t["NtPowerInformation"] = [](Call& c) -> uint32_t {

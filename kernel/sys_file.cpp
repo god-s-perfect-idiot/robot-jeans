@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <random>
 
 #include "kernel.h"
 
@@ -382,7 +383,20 @@ void RegisterFileCalls(HandlerTable& t) {
     t["NtDeleteFile"] = [](Call&) { return kNameNotFound; };
     t["NtQueryDirectoryFile"] = QueryDirectory;
     t["NtQueryVolumeInformationFile"] = QueryVolume;
-    t["NtDeviceIoControlFile"] = [](Call& c) { return Done(c, c.Arg(4), kNotSupported, 0); };
+    // (file, event, apc, context, status block, code, input, length, output, length)
+    t["NtDeviceIoControlFile"] = [](Call& c) {
+        const auto file = c.As<FileObject>(c.Arg(0));
+        // The kernel's random number generator, which the crypto libraries seed from.
+        if (file && (file->name == u"\\Device\\KsecDD" || file->name == u"\\Device\\CNG") &&
+            (c.Arg(5) == 0x390004 || c.Arg(5) == 0x390008)) {
+            static std::random_device random;
+            std::vector<uint8_t> bytes(std::min(c.Arg(9), 4096u));
+            for (uint8_t& b : bytes) b = random();
+            c.Memory().Write(c.Arg(8), bytes.data(), bytes.size());
+            return Done(c, c.Arg(4), kSuccess, bytes.size());
+        }
+        return Done(c, c.Arg(4), kNotSupported, 0);
+    };
     // A server's named pipe can be created and listened on; no client can connect yet, so the
     // listen stays pending.
     t["NtCreateNamedPipeFile"] = [](Call& c) -> uint32_t {
@@ -392,7 +406,7 @@ void RegisterFileCalls(HandlerTable& t) {
         if (!c.Return(c.Arg(0), pipe)) return kAccessViolation;
         return Done(c, c.Arg(3), kSuccess, 2 /* created */);
     };
-    t["NtFsControlFile"] = [](Call& c) {
+    t["NtFsControlFile"] = [](Call& c) {  // same argument layout
         const auto file = c.As<FileObject>(c.Arg(0));
         if (file && file->pipe) return kPending;
         return Done(c, c.Arg(4), kNotSupported, 0);

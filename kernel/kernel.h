@@ -274,6 +274,7 @@ void RegisterRegistryCalls(HandlerTable&);
 void RegisterFileCalls(HandlerTable&);
 void RegisterProcessCalls(HandlerTable&);
 void RegisterPortCalls(HandlerTable&);
+Ref MakeKernelPort();
 
 // ---- the kernel -----------------------------------------------------------------------------
 

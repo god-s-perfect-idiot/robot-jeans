@@ -396,6 +396,8 @@ void Kernel::BuildNamespace() {
     device(u"\\Device\\Mailslot");
     link(u"\\??\\PIPE", u"\\Device\\NamedPipe");
     device(u"\\Device\\KsecDD");
+    device(u"\\Device\\CNG");
+    Insert(u"\\SeRmCommandPort", MakeKernelPort(), nullptr);
     link(u"\\SystemRoot", u"\\Device\\HarddiskVolume1\\Windows");
     link(u"\\??\\C:", u"\\Device\\HarddiskVolume1");
     link(u"\\??\\NUL", u"\\Device\\Null");

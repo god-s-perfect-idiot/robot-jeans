@@ -342,6 +342,27 @@ uint32_t CreateUserProcess(Call& c) {
             mine.Write(value, info, sizeof info);
         }
     }
+    // PS_CREATE_INFO: on success the kernel reports flags, handles to the image's file and
+    // section, and where the parameters and PEB landed. Callers read it all back.
+    if (const uint32_t info = c.Arg(9); info && mine.Get<uint32_t>(info) >= 0x44) {
+        auto file = std::make_shared<FileObject>();
+        std::u16string rest;
+        if (const auto volume = std::dynamic_pointer_cast<FileObject>(c.kernel.Lookup(path, &rest)))
+            file->host = c.kernel.HostPath(rest);
+        file->name = p->image_path;
+        auto section = std::make_shared<Section>();
+        section->image = c.kernel.Contents(file->host);
+        section->image_path = p->image_path;
+        section->size = p->modules.size() > 1 ? p->modules[1].size : 0;
+        uint32_t success[15] = {};
+        success[1] = c.process.AddHandle(file);
+        success[2] = c.process.AddHandle(section);
+        success[4] = p->space.Get<uint32_t>(p->peb + 0x10);  // parameters
+        success[7] = p->space.Get<uint32_t>(params + 8);     // their flags
+        success[8] = p->peb;
+        mine.Put<uint32_t>(info + 4, 6);  // PsCreateSuccess
+        mine.Write(info + 8, success, 0x44 - 8);
+    }
     c.Return(c.Arg(0), p);
     c.Return(c.Arg(1), t);
     return kSuccess;
@@ -378,6 +399,10 @@ uint32_t QueryProcess(Call& c) {
     case 0: {  // basic
         const uint32_t info[6] = {p->ended ? p->exit_status : kPending, p->peb, 1, 8, p->id,
                                   p->parent_id};
+        if (length == 32) {  // the extended form: size, the same six words, flags
+            uint32_t extended[8] = {32, info[0], info[1], info[2], info[3], info[4], info[5], 0};
+            return c.Reply(buffer, length, returned, extended, sizeof extended);
+        }
         return c.Reply(buffer, length, returned, info, sizeof info);
     }
     case 4: {  // times: created, exited, kernel, user
@@ -396,6 +421,9 @@ uint32_t QueryProcess(Call& c) {
         info[4 + 2] = 3;
         return c.Reply(buffer, length, returned, info, sizeof info);
     }
+    case 49:  // owner: the creating process, which is who may register it with csrss
+        value = p->parent_id;
+        return word();
     case 28:  // per-user device maps: off
         return word();
     case 24:  // session
@@ -614,6 +642,14 @@ void RegisterProcessCalls(HandlerTable& t) {
         const uint32_t id = c.Memory().Get<uint32_t>(c.Arg(3));
         for (const auto& p : c.kernel.processes)
             if (p->id == id) return c.Return(c.Arg(0), p) ? kSuccess : kAccessViolation;
+        return kInvalidParameter;
+    };
+    t["NtOpenThread"] = [](Call& c) -> uint32_t {  // (handle*, access, attributes, client id*)
+        const uint32_t id = c.Memory().Get<uint32_t>(c.Arg(3) + 4);
+        for (const auto& p : c.kernel.processes)
+            for (const auto& thread : p->threads)
+                if (thread->id == id)
+                    return c.Return(c.Arg(0), thread) ? kSuccess : kAccessViolation;
         return kInvalidParameter;
     };
     t["NtAlpcImpersonateClientOfPort"] = [](Call& c) {
