@@ -455,6 +455,19 @@ void RegisterObjectCalls(HandlerTable& t) {
         c.Out(c.Arg(4), data->size());
         return kSuccess;
     };
+    // The other forms of the access check. The arguments named are the positions of the desired
+    // access, the granted access and the status.
+    auto allow = [](int access_at, int granted_at) {
+        return [access_at, granted_at](Call& c) -> uint32_t {
+            const uint32_t access = c.Arg(access_at);
+            c.Out(c.Arg(granted_at), access & 0x02000000 ? 0x1FFFFF : access);
+            c.Out(c.Arg(granted_at + 1), kSuccess);
+            return kSuccess;
+        };
+    };
+    t["NtAccessCheckByType"] = allow(3, 9);
+    t["NtAccessCheckAndAuditAlarm"] = allow(5, 8);
+    t["NtAccessCheckByTypeAndAuditAlarm"] = allow(6, 13);
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 
     t["NtCreateIoCompletion"] = [](Call& c) { return Create(c, std::make_shared<IoCompletion>()); };

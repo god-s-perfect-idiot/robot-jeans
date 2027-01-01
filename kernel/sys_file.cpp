@@ -131,16 +131,29 @@ uint32_t Read(Call& c) {
 // Answers "which provider implements this algorithm" for the crypto libraries with the built-in
 // one: a CRYPT_PROVIDER_REFS structure (public, from the SDK) written into the caller's buffer.
 // Pointers are offsets from the start of the buffer, which bcrypt.dll rebases; ~0 means null.
-// Request: magic, 0x20000, ..., word 4 = offset of the algorithm name, word 6 = interface.
+// Request words: magic, 0x20000, context offset, interface (0: any), algorithm name offset (~0:
+// the interface's default), provider offset, mode, flags.
 uint32_t ResolveProvider(Call& c) {
     const uint32_t input = c.Arg(6), input_length = c.Arg(7), output = c.Arg(8), room = c.Arg(9);
     const uint32_t name_at = c.Memory().Get<uint32_t>(input + 16);
-    const uint32_t interface = c.Memory().Get<uint32_t>(input + 24);
+    uint32_t interface = c.Memory().Get<uint32_t>(input + 12);
     std::u16string algorithm;
-    for (uint32_t a = name_at; a + 1 < input_length && algorithm.size() < 64; a += 2) {
+    for (uint32_t a = name_at; name_at != ~0u && a + 1 < input_length && algorithm.size() < 64;
+         a += 2) {
         const char16_t ch = c.Memory().Get<uint16_t>(input + a);
         if (!ch) break;
         algorithm += ch;
+    }
+    // Interfaces: cipher, hash, asymmetric, secret agreement, signature, random numbers.
+    static const char16_t* const defaults[] = {u"AES", u"SHA256", u"RSA", u"DH", u"RSA_SIGN", u"RNG"};
+    if (algorithm.empty() && interface >= 1 && interface <= 6) algorithm = defaults[interface - 1];
+    if (!interface) {
+        const std::u16string name = Fold(algorithm);
+        interface = name.find(u"SHA") == 0 || name.find(u"MD") == 0 ? 2
+                    : name.find(u"DSA") != std::u16string::npos || name.find(u"SIGN") != std::u16string::npos ? 5
+                    : name == u"RSA" ? 3
+                    : name.find(u"DH") != std::u16string::npos ? 4
+                    : name == u"RNG" ? 6 : 1;
     }
     std::vector<uint8_t> out(48);
     auto word = [&](size_t at, uint32_t v) { std::memcpy(&out[at], &v, 4); };
