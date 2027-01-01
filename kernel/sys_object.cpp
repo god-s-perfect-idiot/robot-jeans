@@ -139,6 +139,11 @@ uint32_t QuerySystem(Call& c, bool extended) {
         const uint32_t start = 0x80000000;
         return reply(&start, sizeof start);
     }
+    case 90: {  // boot environment: UEFI firmware
+        uint32_t info[8] = {};
+        info[4] = 2;
+        return reply(info, sizeof info);
+    }
     case 55: {  // NUMA map: one node holding the one processor
         const uint32_t info[66] = {0, 0, 1};
         return reply(info, sizeof info);
@@ -346,6 +351,33 @@ void RegisterObjectCalls(HandlerTable& t) {
     t["NtAllocateLocallyUniqueId"] = [](Call& c) -> uint32_t {
         static uint64_t next = 0x10000;
         return c.Memory().Put(c.Arg(0), ++next) ? kSuccess : kAccessViolation;
+    };
+    // Security is not enforced: every object reports the system account and no access list.
+    t["NtQuerySecurityObject"] = [](Call& c) -> uint32_t {
+        uint8_t sd[44] = {1, 0, 0x04, 0x80, 20, 0, 0, 0, 32, 0, 0, 0};  // self-relative, null DACL
+        const uint8_t system_sid[12] = {1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0};
+        std::memcpy(sd + 20, system_sid, 12);
+        std::memcpy(sd + 32, system_sid, 12);
+        c.Out(c.Arg(4), sizeof sd);
+        if (c.Arg(3) < sizeof sd) return kBufferTooSmall;
+        return c.Memory().Write(c.Arg(2), sd, sizeof sd) ? kSuccess : kAccessViolation;
+    };
+    // Windows notification facility: no state has ever been published.
+    t["NtQueryWnfStateData"] = [](Call& c) {
+        c.Out(c.Arg(3), 0);  // change stamp
+        c.Out(c.Arg(5), 0);  // size
+        return kSuccess;
+    };
+    for (const char* name : {"NtSubscribeWnfStateChange", "NtUnsubscribeWnfStateChange",
+                             "NtCreateWnfStateName", "NtDeleteWnfStateData",
+                             "NtSetWnfProcessNotificationEvent", "NtGetCompleteWnfStateSubscription"})
+        t[name] = [](Call&) { return kSuccess; };
+    // (descriptor, token, access, mapping, privileges, length*, granted*, status*): all is allowed.
+    t["NtAccessCheck"] = [](Call& c) -> uint32_t {
+        const uint32_t access = c.Arg(2);
+        c.Out(c.Arg(6), access & 0x02000000 ? 0x1FFFFF : access);
+        c.Out(c.Arg(7), kSuccess);
+        return kSuccess;
     };
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 

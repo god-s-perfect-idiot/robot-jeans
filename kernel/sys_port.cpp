@@ -240,7 +240,8 @@ std::map<uint32_t, std::weak_ptr<Port>> connecting;
 // send attributes, receive attributes, timeout*)
 uint32_t Connect(Call& c) {
     std::u16string rest;
-    const auto server = std::dynamic_pointer_cast<Port>(c.kernel.Lookup(c.Text(c.Arg(1)), &rest));
+    c.kernel.last_path = c.Text(c.Arg(1));
+    const auto server = std::dynamic_pointer_cast<Port>(c.kernel.Lookup(c.kernel.last_path, &rest));
     if (!server || !rest.empty()) return kNameNotFound;
     auto client = std::make_shared<Port>();
     client->connection = server;
@@ -498,6 +499,13 @@ void RegisterPortCalls(HandlerTable& t) {
                     port->completion->queue.push_back({port->key, 0, 0, 0});
         }
         return kSuccess;
+    };
+    t["NtAlpcQueryInformation"] = [](Call& c) -> uint32_t {
+        const auto port = c.As<Port>(c.Arg(0));
+        if (!port) return kInvalidHandle;
+        if (c.Arg(1) != 0) return kInvalidInfoClass;
+        const uint32_t basic[3] = {0, 0, port->context};  // flags, sequence, context
+        return c.Reply(c.Arg(2), c.Arg(3), c.Arg(4), basic, sizeof basic);
     };
     t["NtAlpcCancelMessage"] = [](Call&) { return kSuccess; };
     t["NtAlpcDisconnectPort"] = [](Call&) { return kSuccess; };

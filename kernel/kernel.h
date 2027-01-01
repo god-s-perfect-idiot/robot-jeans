@@ -104,7 +104,7 @@ struct FileObject : Object {
     const char* Type() const override { return "File"; }
     std::string host;        // path on the host; empty for devices
     std::u16string path;     // path on the volume, starting with a backslash
-    bool directory = false;
+    bool directory = false, pipe = false;
     uint64_t position = 0;
     size_t listed = 0;       // directory enumeration position
     std::vector<std::u16string> listing;
@@ -150,7 +150,7 @@ struct Context {
 struct Thread : Object {
     const char* Type() const override { return "Thread"; }
     uint32_t id = 0, teb = 0, suspend = 0, exit_status = 0;
-    bool ended = false, alerted = false;
+    bool ended = false, alerted = false, impersonating = false;
     const int64_t created = SystemTime();
     Process* process = nullptr;
     Context context;

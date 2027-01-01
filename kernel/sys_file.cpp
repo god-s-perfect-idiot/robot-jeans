@@ -383,7 +383,20 @@ void RegisterFileCalls(HandlerTable& t) {
     t["NtQueryDirectoryFile"] = QueryDirectory;
     t["NtQueryVolumeInformationFile"] = QueryVolume;
     t["NtDeviceIoControlFile"] = [](Call& c) { return Done(c, c.Arg(4), kNotSupported, 0); };
-    t["NtFsControlFile"] = t["NtDeviceIoControlFile"];
+    // A server's named pipe can be created and listened on; no client can connect yet, so the
+    // listen stays pending.
+    t["NtCreateNamedPipeFile"] = [](Call& c) -> uint32_t {
+        auto pipe = std::make_shared<FileObject>();
+        pipe->pipe = true;
+        pipe->name = c.Path(c.Arg(2));
+        if (!c.Return(c.Arg(0), pipe)) return kAccessViolation;
+        return Done(c, c.Arg(3), kSuccess, 2 /* created */);
+    };
+    t["NtFsControlFile"] = [](Call& c) {
+        const auto file = c.As<FileObject>(c.Arg(0));
+        if (file && file->pipe) return kPending;
+        return Done(c, c.Arg(4), kNotSupported, 0);
+    };
     // Maps locale.nls: (base address*, default locale id*, size*).
     t["NtInitializeNlsFiles"] = [](Call& c) -> uint32_t {
         const std::string host = c.kernel.HostPath(u"\\Windows\\System32\\locale.nls");

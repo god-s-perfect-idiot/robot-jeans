@@ -65,6 +65,21 @@ uint32_t Query(Call& c) {
         if (length < 16) return kInfoLengthMismatch;
         return c.Reply(c.Arg(3), n, c.Arg(5), info, n);
     }
+    if (kind == 2) {  // the file an image or view came from, as a UNICODE_STRING
+        std::u16string path;
+        for (const auto& m : target->modules)
+            if (m.base == first.allocation)
+                path = u"\\Device\\HarddiskVolume1\\Windows\\System32\\" + Widen(m.name);
+        if (path.empty()) return 0xC0000098;  // not a mapped file
+        const uint32_t bytes = path.size() * 2, size = 8 + bytes + 2, buffer = c.Arg(3);
+        c.Out(c.Arg(5), size);
+        if (c.Arg(4) < size) return kBufferOverflow;
+        c.Memory().Put<uint16_t>(buffer, bytes);
+        c.Memory().Put<uint16_t>(buffer + 2, bytes + 2);
+        c.Memory().Put<uint32_t>(buffer + 4, buffer + 8);
+        c.Memory().Write(buffer + 8, path.c_str(), bytes + 2);
+        return kSuccess;
+    }
     if (kind != 0) return kInvalidInfoClass;
     uint32_t end = address + kPage;
     while (end < kUserTop) {

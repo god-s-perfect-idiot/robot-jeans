@@ -472,7 +472,9 @@ uint32_t OpenToken(Call& c, uint32_t handle_out) {
 
 // A token that says: the local system account, not elevated-limited, session 0.
 uint32_t QueryToken(Call& c) {
-    if (!c.As<Token>(c.Arg(0))) return kInvalidHandle;
+    // -4, -5 and -6 stand for the process, thread and effective tokens.
+    if (!(c.Arg(0) >= 0xFFFFFFFA && c.Arg(0) <= 0xFFFFFFFC) && !c.As<Token>(c.Arg(0)))
+        return kInvalidHandle;
     const uint32_t kind = c.Arg(1), buffer = c.Arg(2), length = c.Arg(3), returned = c.Arg(4);
     const uint8_t system_sid[12] = {1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0};
     if (kind == 1 || kind == 4 || kind == 5) {  // user, owner, primary group
@@ -490,7 +492,45 @@ uint32_t QueryToken(Call& c) {
         info[6] = 1;    // primary token
         return c.Reply(buffer, length, returned, info, sizeof info);
     }
-    uint32_t value = kind == 8 ? 1 : kind == 25 ? 0x4000 : 0;
+    if (kind == 2) {  // groups: Everyone and Administrators, both enabled
+        const uint8_t everyone[12] = {1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0};
+        const uint8_t admins[16] = {1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 0x20, 2, 0, 0};
+        const uint32_t size = 20 + sizeof everyone + sizeof admins;
+        c.Out(returned, size);
+        if (length < size) return kBufferTooSmall;
+        const uint32_t header[5] = {2, buffer + 20, 7, buffer + 32, 15};
+        c.Memory().Write(buffer, header, sizeof header);
+        c.Memory().Write(buffer + 20, everyone, sizeof everyone);
+        c.Memory().Write(buffer + 32, admins, sizeof admins);
+        return kSuccess;
+    }
+    if (kind == 6) {  // default access list: a pointer to an empty one
+        const uint32_t size = 4 + 8;
+        c.Out(returned, size);
+        if (length < size) return kBufferTooSmall;
+        const uint8_t acl[8] = {2, 0, 8, 0, 0, 0, 0, 0};
+        c.Memory().Put<uint32_t>(buffer, buffer + 4);
+        c.Memory().Write(buffer + 4, acl, sizeof acl);
+        return kSuccess;
+    }
+    if (kind == 25) {  // integrity level: system
+        const uint8_t sid[12] = {1, 1, 0, 0, 0, 0, 0, 16, 0, 0x40, 0, 0};
+        c.Out(returned, 8 + sizeof sid);
+        if (length < 8 + sizeof sid) return kBufferTooSmall;
+        c.Memory().Put<uint32_t>(buffer, buffer + 8);
+        c.Memory().Put<uint32_t>(buffer + 4, 0x60);
+        c.Memory().Write(buffer + 8, sid, sizeof sid);
+        return kSuccess;
+    }
+    if (kind == 39) {  // security attributes: version 1, none
+        const uint32_t info[3] = {1, 0, 0};
+        return c.Reply(buffer, length, returned, info, sizeof info);
+    }
+    if (kind == 41) {  // process trust level: none, as a null pointer to its identifier
+        const uint32_t none = 0;
+        return c.Reply(buffer, length, returned, &none, sizeof none);
+    }
+    uint32_t value = kind == 8 ? 1 : 0;
     if (kind == 8 || kind == 12 || kind == 18 || kind == 20 || kind == 29)
         return c.Reply(buffer, length, returned, &value, sizeof value);
     c.kernel.log(Format("  (token information class %u not provided)", kind));
@@ -535,12 +575,24 @@ void RegisterProcessCalls(HandlerTable& t) {
     t["NtQueryInformationProcess"] = QueryProcess;
     t["NtQueryInformationThread"] = QueryThread;
     t["NtSetInformationProcess"] = [](Call&) { return kSuccess; };
-    t["NtSetInformationThread"] = [](Call&) { return kSuccess; };
+    t["NtSetInformationThread"] = [](Call& c) {
+        if (c.Arg(1) == 5)  // impersonation token: a null handle ends impersonation
+            if (const auto thread = c.As<Thread>(c.Arg(0)))
+                thread->impersonating = c.Memory().Get<uint32_t>(c.Arg(2)) != 0;
+        return kSuccess;
+    };
     t["NtContinue"] = Continue;
     t["NtOpenProcessToken"] = [](Call& c) { return OpenToken(c, c.Arg(2)); };
     t["NtOpenProcessTokenEx"] = [](Call& c) { return OpenToken(c, c.Arg(3)); };
-    t["NtOpenThreadToken"] = [](Call&) { return kNoToken; };
-    t["NtOpenThreadTokenEx"] = [](Call&) { return kNoToken; };
+    // A thread has a token of its own only while it impersonates a caller.
+    t["NtOpenThreadToken"] = [](Call& c) {
+        const auto thread = c.As<Thread>(c.Arg(0));
+        return thread && thread->impersonating ? OpenToken(c, c.Arg(3)) : kNoToken;
+    };
+    t["NtOpenThreadTokenEx"] = [](Call& c) {
+        const auto thread = c.As<Thread>(c.Arg(0));
+        return thread && thread->impersonating ? OpenToken(c, c.Arg(4)) : kNoToken;
+    };
     t["NtDuplicateToken"] = [](Call& c) { return OpenToken(c, c.Arg(5)); };
     t["NtQueryInformationToken"] = QueryToken;
     // (handle*, port, message, flags, access, attributes): the client id is in the message.
@@ -564,7 +616,11 @@ void RegisterProcessCalls(HandlerTable& t) {
             if (p->id == id) return c.Return(c.Arg(0), p) ? kSuccess : kAccessViolation;
         return kInvalidParameter;
     };
-    t["NtAlpcImpersonateClientOfPort"] = [](Call&) { return kSuccess; };
+    t["NtAlpcImpersonateClientOfPort"] = [](Call& c) {
+        c.thread.impersonating = true;
+        return kSuccess;
+    };
+    t["NtImpersonateThread"] = t["NtAlpcImpersonateClientOfPort"];
 }
 
 }  // namespace rj

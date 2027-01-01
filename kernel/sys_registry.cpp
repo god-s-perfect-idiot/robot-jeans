@@ -190,6 +190,31 @@ void RegisterRegistryCalls(HandlerTable& t) {
         key->key->values.clear();
         return kSuccess;
     };
+    // Changes are not watched: the request stays pending.
+    t["NtNotifyChangeKey"] = [](Call&) { return kPending; };
+    t["NtNotifyChangeMultipleKeys"] = t["NtNotifyChangeKey"];
+    // (key, entries {name*, length, offset, type}, count, buffer, buffer length*, needed*)
+    t["NtQueryMultipleValueKey"] = [](Call& c) -> uint32_t {
+        const auto key = c.As<KeyObject>(c.Arg(0));
+        if (!key) return kInvalidHandle;
+        const uint32_t entries = c.Arg(1), count = c.Arg(2), buffer = c.Arg(3);
+        const uint32_t room = c.Memory().Get<uint32_t>(c.Arg(4));
+        uint32_t used = 0;
+        for (uint32_t i = 0; i < count && i < 256; i++) {
+            const uint32_t e = entries + 16 * i;
+            const Value* v = key->key->Find(c.Text(c.Memory().Get<uint32_t>(e)));
+            if (!v) return kNameNotFound;
+            used = (used + 3) & ~3u;
+            const uint32_t words[3] = {uint32_t(v->data.size()), used, v->type};
+            c.Memory().Write(e + 4, words, sizeof words);
+            if (used + v->data.size() <= room)
+                c.Memory().Write(buffer + used, v->data.data(), v->data.size());
+            used += v->data.size();
+        }
+        c.Out(c.Arg(4), std::min(used, room));
+        c.Out(c.Arg(5), used);
+        return used <= room ? kSuccess : kBufferOverflow;
+    };
     t["NtFlushKey"] = [](Call&) { return kSuccess; };
     t["NtSetInformationKey"] = [](Call&) { return kSuccess; };
 }
