@@ -152,6 +152,10 @@ uint32_t QuerySystem(Call& c, bool extended) {
         const uint32_t info[2] = {8, 0};
         return reply(info, sizeof info);
     }
+    case 123: {  // 16 bytes of policy state: nothing set
+        const uint32_t info[4] = {};
+        return reply(info, sizeof info);
+    }
     case 134: {  // boot environment
         const uint8_t info[32] = {};
         return reply(info, sizeof info);

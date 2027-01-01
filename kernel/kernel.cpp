@@ -541,6 +541,15 @@ void Kernel::SystemCall(Process& p, Thread& t) {
                    call.Arg(4), call.Arg(5), call.Arg(6),
                    t.wait ? "wait" : Format("%08x", status).c_str()) +
             (last_path.empty() ? "" : "  " + Narrow(last_path)));
+    if (options.trace) {  // the thread's last Win32 error and last converted status, when they change
+        static std::map<uint32_t, std::pair<uint32_t, uint32_t>> seen;
+        const std::pair now{p.space.Get<uint32_t>(t.teb + 0x34), p.space.Get<uint32_t>(t.teb + 0xBF4)};
+        if (seen[t.id] != now) {
+            seen[t.id] = now;
+            log(Format("%s:%u   last error %x, last status %08x", p.image_name.c_str(), t.id,
+                       now.first, now.second));
+        }
+    }
     if (t.wait) t.waiting_in = name;
     // NtContinue replaces the registers, including r0.
     else if (name != "NtContinue") t.context.regs[0] = status;

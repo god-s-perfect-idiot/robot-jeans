@@ -405,6 +405,20 @@ uint32_t QueryProcess(Call& c) {
         }
         return c.Reply(buffer, length, returned, info, sizeof info);
     }
+    case 1: {  // quota limits: pools, working set, page file, time
+        const uint32_t info[8] = {0x100000, 0x100000, 0x32000, 0x159000, ~0u, 0, ~0u, 0x7FFFFFFF};
+        return c.Reply(buffer, length, returned, info, sizeof info);
+    }
+    case 2: {  // I/O counters: six 64-bit counts
+        const uint64_t info[6] = {};
+        return c.Reply(buffer, length, returned, info, sizeof info);
+    }
+    case 3: {  // memory counters
+        uint32_t info[11] = {};
+        info[0] = info[1] = 64u << 20;  // peak and current address space
+        info[3] = info[4] = 8u << 20;   // peak and current working set
+        return c.Reply(buffer, length, returned, info, std::min<uint32_t>(length, sizeof info));
+    }
     case 4: {  // times: created, exited, kernel, user
         const int64_t times[4] = {p->threads.empty() ? SystemTime() : p->threads[0]->created, 0, 0, 0};
         return c.Reply(buffer, length, returned, times, sizeof times);
@@ -519,6 +533,15 @@ uint32_t QueryToken(Call& c) {
         info[2] = 999;  // authentication id of the system logon
         info[6] = 1;    // primary token
         return c.Reply(buffer, length, returned, info, sizeof info);
+    }
+    if (kind == 3) {  // privileges: a count, then {identifier, attributes}
+        std::vector<uint32_t> list = {0};
+        for (uint32_t privilege = 2; privilege <= 34; privilege++, list[0]++)
+            list.insert(list.end(), {privilege, 0, 3});  // enabled by default
+        const uint32_t size = list.size() * 4;
+        c.Out(returned, size);
+        if (length < size) return kBufferTooSmall;
+        return c.Memory().Write(buffer, list.data(), size) ? kSuccess : kAccessViolation;
     }
     if (kind == 2) {  // groups: Everyone and Administrators, both enabled
         const uint8_t everyone[12] = {1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0};
