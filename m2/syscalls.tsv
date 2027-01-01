@@ -1,0 +1,1169 @@
+number	module	export
+0x0000	ntdll.dll	NtWorkerFactoryWorkerReady
+0x0001	ntdll.dll	NtAcceptConnectPort
+0x0002	ntdll.dll	NtMapUserPhysicalPagesScatter
+0x0003	ntdll.dll	NtWaitForSingleObject
+0x0004	ntdll.dll	NtCallbackReturn
+0x0005	ntdll.dll	NtReadFile
+0x0006	ntdll.dll	NtDeviceIoControlFile
+0x0007	ntdll.dll	NtWriteFile
+0x0008	ntdll.dll	NtRemoveIoCompletion
+0x0009	ntdll.dll	NtReleaseSemaphore
+0x000a	ntdll.dll	NtReplyWaitReceivePort
+0x000b	ntdll.dll	NtReplyPort
+0x000c	ntdll.dll	NtSetInformationThread
+0x000d	ntdll.dll	NtSetEvent
+0x000e	ntdll.dll	NtClose
+0x000f	ntdll.dll	NtQueryObject
+0x0010	ntdll.dll	NtQueryInformationFile
+0x0011	ntdll.dll	NtOpenKey
+0x0012	ntdll.dll	NtEnumerateValueKey
+0x0013	ntdll.dll	NtFindAtom
+0x0014	ntdll.dll	NtQueryDefaultLocale
+0x0015	ntdll.dll	NtQueryKey
+0x0016	ntdll.dll	NtQueryValueKey
+0x0017	ntdll.dll	NtAllocateVirtualMemory
+0x0018	ntdll.dll	NtQueryInformationProcess
+0x0019	ntdll.dll	NtWaitForMultipleObjects32
+0x001a	ntdll.dll	NtWriteFileGather
+0x001b	ntdll.dll	NtSetInformationProcess
+0x001c	ntdll.dll	NtCreateKey
+0x001d	ntdll.dll	NtFreeVirtualMemory
+0x001e	ntdll.dll	NtImpersonateClientOfPort
+0x001f	ntdll.dll	NtReleaseMutant
+0x0020	ntdll.dll	NtQueryInformationToken
+0x0021	ntdll.dll	NtRequestWaitReplyPort
+0x0022	ntdll.dll	NtQueryVirtualMemory
+0x0023	ntdll.dll	NtOpenThreadToken
+0x0024	ntdll.dll	NtQueryInformationThread
+0x0025	ntdll.dll	NtOpenProcess
+0x0026	ntdll.dll	NtSetInformationFile
+0x0027	ntdll.dll	NtMapViewOfSection
+0x0028	ntdll.dll	NtAccessCheckAndAuditAlarm
+0x0029	ntdll.dll	NtUnmapViewOfSection
+0x002a	ntdll.dll	NtReplyWaitReceivePortEx
+0x002b	ntdll.dll	NtTerminateProcess
+0x002c	ntdll.dll	NtSetEventBoostPriority
+0x002d	ntdll.dll	NtReadFileScatter
+0x002e	ntdll.dll	NtOpenThreadTokenEx
+0x002f	ntdll.dll	NtOpenProcessTokenEx
+0x0030	ntdll.dll	NtQueryPerformanceCounter
+0x0031	ntdll.dll	NtEnumerateKey
+0x0032	ntdll.dll	NtOpenFile
+0x0033	ntdll.dll	NtDelayExecution
+0x0034	ntdll.dll	NtQueryDirectoryFile
+0x0035	ntdll.dll	NtQuerySystemInformation
+0x0036	ntdll.dll	NtOpenSection
+0x0037	ntdll.dll	NtQueryTimer
+0x0038	ntdll.dll	NtFsControlFile
+0x0039	ntdll.dll	NtWriteVirtualMemory
+0x003a	ntdll.dll	NtCloseObjectAuditAlarm
+0x003b	ntdll.dll	NtDuplicateObject
+0x003c	ntdll.dll	NtQueryAttributesFile
+0x003d	ntdll.dll	NtClearEvent
+0x003e	ntdll.dll	NtReadVirtualMemory
+0x003f	ntdll.dll	NtOpenEvent
+0x0040	ntdll.dll	NtAdjustPrivilegesToken
+0x0041	ntdll.dll	NtDuplicateToken
+0x0042	ntdll.dll	NtContinue
+0x0043	ntdll.dll	NtQueryDefaultUILanguage
+0x0044	ntdll.dll	NtQueueApcThread
+0x0045	ntdll.dll	NtYieldExecution
+0x0046	ntdll.dll	NtAddAtom
+0x0047	ntdll.dll	NtCreateEvent
+0x0048	ntdll.dll	NtQueryVolumeInformationFile
+0x0049	ntdll.dll	NtCreateSection
+0x004a	ntdll.dll	NtFlushBuffersFile
+0x004b	ntdll.dll	NtApphelpCacheControl
+0x004c	ntdll.dll	NtCreateProcessEx
+0x004d	ntdll.dll	NtCreateThread
+0x004e	ntdll.dll	NtIsProcessInJob
+0x004f	ntdll.dll	NtProtectVirtualMemory
+0x0050	ntdll.dll	NtQuerySection
+0x0051	ntdll.dll	NtResumeThread
+0x0052	ntdll.dll	NtTerminateThread
+0x0053	ntdll.dll	NtReadRequestData
+0x0054	ntdll.dll	NtCreateFile
+0x0055	ntdll.dll	NtQueryEvent
+0x0056	ntdll.dll	NtWriteRequestData
+0x0057	ntdll.dll	NtOpenDirectoryObject
+0x0058	ntdll.dll	NtAccessCheckByTypeAndAuditAlarm
+0x0059	ntdll.dll	NtQuerySystemTime
+0x005a	ntdll.dll	NtWaitForMultipleObjects
+0x005b	ntdll.dll	NtSetInformationObject
+0x005c	ntdll.dll	NtCancelIoFile
+0x005d	ntdll.dll	NtTraceEvent
+0x005e	ntdll.dll	NtPowerInformation
+0x005f	ntdll.dll	NtSetValueKey
+0x0060	ntdll.dll	NtCancelTimer
+0x0061	ntdll.dll	NtSetTimer
+0x0062	ntdll.dll	NtAccessCheck
+0x0063	ntdll.dll	NtAccessCheckByType
+0x0064	ntdll.dll	NtAccessCheckByTypeResultList
+0x0065	ntdll.dll	NtAccessCheckByTypeResultListAndAuditAlarm
+0x0066	ntdll.dll	NtAccessCheckByTypeResultListAndAuditAlarmByHandle
+0x0067	ntdll.dll	NtAddAtomEx
+0x0068	ntdll.dll	NtAddBootEntry
+0x0069	ntdll.dll	NtAddDriverEntry
+0x006a	ntdll.dll	NtAdjustGroupsToken
+0x006b	ntdll.dll	NtAdjustTokenClaimsAndDeviceGroups
+0x006c	ntdll.dll	NtAlertResumeThread
+0x006d	ntdll.dll	NtAlertThread
+0x006e	ntdll.dll	NtAlertThreadByThreadId
+0x006f	ntdll.dll	NtAllocateLocallyUniqueId
+0x0070	ntdll.dll	NtAllocateReserveObject
+0x0071	ntdll.dll	NtAllocateUserPhysicalPages
+0x0072	ntdll.dll	NtAllocateUuids
+0x0073	ntdll.dll	NtAlpcAcceptConnectPort
+0x0074	ntdll.dll	NtAlpcCancelMessage
+0x0075	ntdll.dll	NtAlpcConnectPort
+0x0076	ntdll.dll	NtAlpcConnectPortEx
+0x0077	ntdll.dll	NtAlpcCreatePort
+0x0078	ntdll.dll	NtAlpcCreatePortSection
+0x0079	ntdll.dll	NtAlpcCreateResourceReserve
+0x007a	ntdll.dll	NtAlpcCreateSectionView
+0x007b	ntdll.dll	NtAlpcCreateSecurityContext
+0x007c	ntdll.dll	NtAlpcDeletePortSection
+0x007d	ntdll.dll	NtAlpcDeleteResourceReserve
+0x007e	ntdll.dll	NtAlpcDeleteSectionView
+0x007f	ntdll.dll	NtAlpcDeleteSecurityContext
+0x0080	ntdll.dll	NtAlpcDisconnectPort
+0x0081	ntdll.dll	NtAlpcImpersonateClientOfPort
+0x0082	ntdll.dll	NtAlpcOpenSenderProcess
+0x0083	ntdll.dll	NtAlpcOpenSenderThread
+0x0084	ntdll.dll	NtAlpcQueryInformation
+0x0085	ntdll.dll	NtAlpcQueryInformationMessage
+0x0086	ntdll.dll	NtAlpcRevokeSecurityContext
+0x0087	ntdll.dll	NtAlpcSendWaitReceivePort
+0x0088	ntdll.dll	NtAlpcSetInformation
+0x0089	ntdll.dll	NtAreMappedFilesTheSame
+0x008a	ntdll.dll	NtAssignProcessToJobObject
+0x008b	ntdll.dll	NtAssociateWaitCompletionPacket
+0x008c	ntdll.dll	NtCancelIoFileEx
+0x008d	ntdll.dll	NtCancelSynchronousIoFile
+0x008e	ntdll.dll	NtCancelTimer2
+0x008f	ntdll.dll	NtCancelWaitCompletionPacket
+0x0090	ntdll.dll	NtCommitComplete
+0x0091	ntdll.dll	NtCommitEnlistment
+0x0092	ntdll.dll	NtCommitTransaction
+0x0093	ntdll.dll	NtCompactKeys
+0x0094	ntdll.dll	NtCompareTokens
+0x0095	ntdll.dll	NtCompleteConnectPort
+0x0096	ntdll.dll	NtCompressKey
+0x0097	ntdll.dll	NtConnectPort
+0x0098	ntdll.dll	NtCreateDebugObject
+0x0099	ntdll.dll	NtCreateDirectoryObject
+0x009a	ntdll.dll	NtCreateDirectoryObjectEx
+0x009b	ntdll.dll	NtCreateEnlistment
+0x009c	ntdll.dll	NtCreateEventPair
+0x009d	ntdll.dll	NtCreateIRTimer
+0x009e	ntdll.dll	NtCreateIoCompletion
+0x009f	ntdll.dll	NtCreateJobObject
+0x00a0	ntdll.dll	NtCreateJobSet
+0x00a1	ntdll.dll	NtCreateKeyTransacted
+0x00a2	ntdll.dll	NtCreateKeyedEvent
+0x00a3	ntdll.dll	NtCreateLowBoxToken
+0x00a4	ntdll.dll	NtCreateMailslotFile
+0x00a5	ntdll.dll	NtCreateMutant
+0x00a6	ntdll.dll	NtCreateNamedPipeFile
+0x00a7	ntdll.dll	NtCreatePagingFile
+0x00a8	ntdll.dll	NtCreatePort
+0x00a9	ntdll.dll	NtCreatePrivateNamespace
+0x00aa	ntdll.dll	NtCreateProcess
+0x00ab	ntdll.dll	NtCreateProfile
+0x00ac	ntdll.dll	NtCreateProfileEx
+0x00ad	ntdll.dll	NtCreateResourceManager
+0x00ae	ntdll.dll	NtCreateSemaphore
+0x00af	ntdll.dll	NtCreateSymbolicLinkObject
+0x00b0	ntdll.dll	NtCreateThreadEx
+0x00b1	ntdll.dll	NtCreateTimer
+0x00b2	ntdll.dll	NtCreateTimer2
+0x00b3	ntdll.dll	NtCreateToken
+0x00b4	ntdll.dll	NtCreateTokenEx
+0x00b5	ntdll.dll	NtCreateTransaction
+0x00b6	ntdll.dll	NtCreateTransactionManager
+0x00b7	ntdll.dll	NtCreateUserProcess
+0x00b8	ntdll.dll	NtCreateWaitCompletionPacket
+0x00b9	ntdll.dll	NtCreateWaitablePort
+0x00ba	ntdll.dll	NtCreateWnfStateName
+0x00bb	ntdll.dll	NtCreateWorkerFactory
+0x00bc	ntdll.dll	NtDebugActiveProcess
+0x00bd	ntdll.dll	NtDebugContinue
+0x00be	ntdll.dll	NtDeleteAtom
+0x00bf	ntdll.dll	NtDeleteBootEntry
+0x00c0	ntdll.dll	NtDeleteDriverEntry
+0x00c1	ntdll.dll	NtDeleteFile
+0x00c2	ntdll.dll	NtDeleteKey
+0x00c3	ntdll.dll	NtDeleteObjectAuditAlarm
+0x00c4	ntdll.dll	NtDeletePrivateNamespace
+0x00c5	ntdll.dll	NtDeleteValueKey
+0x00c6	ntdll.dll	NtDeleteWnfStateData
+0x00c7	ntdll.dll	NtDeleteWnfStateName
+0x00c8	ntdll.dll	NtDisableLastKnownGood
+0x00c9	ntdll.dll	NtDisplayString
+0x00ca	ntdll.dll	NtDrawText
+0x00cb	ntdll.dll	NtEnableLastKnownGood
+0x00cc	ntdll.dll	NtEnumerateBootEntries
+0x00cd	ntdll.dll	NtEnumerateDriverEntries
+0x00ce	ntdll.dll	NtEnumerateSystemEnvironmentValuesEx
+0x00cf	ntdll.dll	NtEnumerateTransactionObject
+0x00d0	ntdll.dll	NtExtendSection
+0x00d1	ntdll.dll	NtFilterBootOption
+0x00d2	ntdll.dll	NtFilterToken
+0x00d3	ntdll.dll	NtFilterTokenEx
+0x00d4	ntdll.dll	NtFlushBuffersFileEx
+0x00d5	ntdll.dll	NtFlushInstallUILanguage
+0x00d6	ntdll.dll	NtFlushInstructionCache
+0x00d7	ntdll.dll	NtFlushKey
+0x00d8	ntdll.dll	NtFlushProcessWriteBuffers
+0x00d9	ntdll.dll	NtFlushVirtualMemory
+0x00da	ntdll.dll	NtFlushWriteBuffer
+0x00db	ntdll.dll	NtFreeUserPhysicalPages
+0x00dc	ntdll.dll	NtFreezeRegistry
+0x00dd	ntdll.dll	NtFreezeTransactions
+0x00de	ntdll.dll	NtGetCachedSigningLevel
+0x00df	ntdll.dll	NtGetCompleteWnfStateSubscription
+0x00e0	ntdll.dll	NtGetContextThread
+0x00e1	ntdll.dll	NtGetCurrentProcessorNumber
+0x00e2	ntdll.dll	NtGetDevicePowerState
+0x00e3	ntdll.dll	NtGetMUIRegistryInfo
+0x00e4	ntdll.dll	NtGetNextProcess
+0x00e5	ntdll.dll	NtGetNextThread
+0x00e6	ntdll.dll	NtGetNlsSectionPtr
+0x00e7	ntdll.dll	NtGetNotificationResourceManager
+0x00e8	ntdll.dll	NtGetWriteWatch
+0x00e9	ntdll.dll	NtImpersonateAnonymousToken
+0x00ea	ntdll.dll	NtImpersonateThread
+0x00eb	ntdll.dll	NtInitializeNlsFiles
+0x00ec	ntdll.dll	NtInitializeRegistry
+0x00ed	ntdll.dll	NtInitiatePowerAction
+0x00ee	ntdll.dll	NtIsSystemResumeAutomatic
+0x00ef	ntdll.dll	NtIsUILanguageComitted
+0x00f0	ntdll.dll	NtListenPort
+0x00f1	ntdll.dll	NtLoadDriver
+0x00f2	ntdll.dll	NtLoadKey
+0x00f3	ntdll.dll	NtLoadKey2
+0x00f4	ntdll.dll	NtLoadKeyEx
+0x00f5	ntdll.dll	NtLockFile
+0x00f6	ntdll.dll	NtLockProductActivationKeys
+0x00f7	ntdll.dll	NtLockRegistryKey
+0x00f8	ntdll.dll	NtLockVirtualMemory
+0x00f9	ntdll.dll	NtMakePermanentObject
+0x00fa	ntdll.dll	NtMakeTemporaryObject
+0x00fb	ntdll.dll	NtMapCMFModule
+0x00fc	ntdll.dll	NtMapUserPhysicalPages
+0x00fd	ntdll.dll	NtModifyBootEntry
+0x00fe	ntdll.dll	NtModifyDriverEntry
+0x00ff	ntdll.dll	NtNotifyChangeDirectoryFile
+0x0100	ntdll.dll	NtNotifyChangeKey
+0x0101	ntdll.dll	NtNotifyChangeMultipleKeys
+0x0102	ntdll.dll	NtNotifyChangeSession
+0x0103	ntdll.dll	NtOpenEnlistment
+0x0104	ntdll.dll	NtOpenEventPair
+0x0105	ntdll.dll	NtOpenIoCompletion
+0x0106	ntdll.dll	NtOpenJobObject
+0x0107	ntdll.dll	NtOpenKeyEx
+0x0108	ntdll.dll	NtOpenKeyTransacted
+0x0109	ntdll.dll	NtOpenKeyTransactedEx
+0x010a	ntdll.dll	NtOpenKeyedEvent
+0x010b	ntdll.dll	NtOpenMutant
+0x010c	ntdll.dll	NtOpenObjectAuditAlarm
+0x010d	ntdll.dll	NtOpenPrivateNamespace
+0x010e	ntdll.dll	NtOpenProcessToken
+0x010f	ntdll.dll	NtOpenResourceManager
+0x0110	ntdll.dll	NtOpenSemaphore
+0x0111	ntdll.dll	NtOpenSession
+0x0112	ntdll.dll	NtOpenSymbolicLinkObject
+0x0113	ntdll.dll	NtOpenThread
+0x0114	ntdll.dll	NtOpenTimer
+0x0115	ntdll.dll	NtOpenTransaction
+0x0116	ntdll.dll	NtOpenTransactionManager
+0x0117	ntdll.dll	NtPlugPlayControl
+0x0118	ntdll.dll	NtPrePrepareComplete
+0x0119	ntdll.dll	NtPrePrepareEnlistment
+0x011a	ntdll.dll	NtPrepareComplete
+0x011b	ntdll.dll	NtPrepareEnlistment
+0x011c	ntdll.dll	NtPrivilegeCheck
+0x011d	ntdll.dll	NtPrivilegeObjectAuditAlarm
+0x011e	ntdll.dll	NtPrivilegedServiceAuditAlarm
+0x011f	ntdll.dll	NtPropagationComplete
+0x0120	ntdll.dll	NtPropagationFailed
+0x0121	ntdll.dll	NtPulseEvent
+0x0122	ntdll.dll	NtQueryBootEntryOrder
+0x0123	ntdll.dll	NtQueryBootOptions
+0x0124	ntdll.dll	NtQueryDebugFilterState
+0x0125	ntdll.dll	NtQueryDirectoryObject
+0x0126	ntdll.dll	NtQueryDriverEntryOrder
+0x0127	ntdll.dll	NtQueryEaFile
+0x0128	ntdll.dll	NtQueryFullAttributesFile
+0x0129	ntdll.dll	NtQueryInformationAtom
+0x012a	ntdll.dll	NtQueryInformationEnlistment
+0x012b	ntdll.dll	NtQueryInformationJobObject
+0x012c	ntdll.dll	NtQueryInformationPort
+0x012d	ntdll.dll	NtQueryInformationResourceManager
+0x012e	ntdll.dll	NtQueryInformationTransaction
+0x012f	ntdll.dll	NtQueryInformationTransactionManager
+0x0130	ntdll.dll	NtQueryInformationWorkerFactory
+0x0131	ntdll.dll	NtQueryInstallUILanguage
+0x0132	ntdll.dll	NtQueryIntervalProfile
+0x0133	ntdll.dll	NtQueryIoCompletion
+0x0134	ntdll.dll	NtQueryLicenseValue
+0x0135	ntdll.dll	NtQueryMultipleValueKey
+0x0136	ntdll.dll	NtQueryMutant
+0x0137	ntdll.dll	NtQueryOpenSubKeys
+0x0138	ntdll.dll	NtQueryOpenSubKeysEx
+0x0139	ntdll.dll	NtQueryPortInformationProcess
+0x013a	ntdll.dll	NtQueryQuotaInformationFile
+0x013b	ntdll.dll	NtQuerySecurityAttributesToken
+0x013c	ntdll.dll	NtQuerySecurityObject
+0x013d	ntdll.dll	NtQuerySemaphore
+0x013e	ntdll.dll	NtQuerySymbolicLinkObject
+0x013f	ntdll.dll	NtQuerySystemEnvironmentValue
+0x0140	ntdll.dll	NtQuerySystemEnvironmentValueEx
+0x0141	ntdll.dll	NtQuerySystemInformationEx
+0x0142	ntdll.dll	NtQueryTimerResolution
+0x0143	ntdll.dll	NtQueryWnfStateData
+0x0144	ntdll.dll	NtQueryWnfStateNameInformation
+0x0145	ntdll.dll	NtQueueApcThreadEx
+0x0146	ntdll.dll	NtRaiseException
+0x0147	ntdll.dll	NtRaiseHardError
+0x0148	ntdll.dll	NtReadOnlyEnlistment
+0x0149	ntdll.dll	NtRecoverEnlistment
+0x014a	ntdll.dll	NtRecoverResourceManager
+0x014b	ntdll.dll	NtRecoverTransactionManager
+0x014c	ntdll.dll	NtRegisterProtocolAddressInformation
+0x014d	ntdll.dll	NtRegisterThreadTerminatePort
+0x014e	ntdll.dll	NtReleaseKeyedEvent
+0x014f	ntdll.dll	NtReleaseWorkerFactoryWorker
+0x0150	ntdll.dll	NtRemoveIoCompletionEx
+0x0151	ntdll.dll	NtRemoveProcessDebug
+0x0152	ntdll.dll	NtRenameKey
+0x0153	ntdll.dll	NtRenameTransactionManager
+0x0154	ntdll.dll	NtReplaceKey
+0x0155	ntdll.dll	NtReplacePartitionUnit
+0x0156	ntdll.dll	NtReplyWaitReplyPort
+0x0157	ntdll.dll	NtRequestPort
+0x0158	ntdll.dll	NtResetEvent
+0x0159	ntdll.dll	NtResetWriteWatch
+0x015a	ntdll.dll	NtRestoreKey
+0x015b	ntdll.dll	NtResumeProcess
+0x015c	ntdll.dll	NtRollbackComplete
+0x015d	ntdll.dll	NtRollbackEnlistment
+0x015e	ntdll.dll	NtRollbackTransaction
+0x015f	ntdll.dll	NtRollforwardTransactionManager
+0x0160	ntdll.dll	NtSaveKey
+0x0161	ntdll.dll	NtSaveKeyEx
+0x0162	ntdll.dll	NtSaveMergedKeys
+0x0163	ntdll.dll	NtSecureConnectPort
+0x0164	ntdll.dll	NtSerializeBoot
+0x0165	ntdll.dll	NtSetBootEntryOrder
+0x0166	ntdll.dll	NtSetBootOptions
+0x0167	ntdll.dll	NtSetCachedSigningLevel
+0x0168	ntdll.dll	NtSetContextThread
+0x0169	ntdll.dll	NtSetDebugFilterState
+0x016a	ntdll.dll	NtSetDefaultHardErrorPort
+0x016b	ntdll.dll	NtSetDefaultLocale
+0x016c	ntdll.dll	NtSetDefaultUILanguage
+0x016d	ntdll.dll	NtSetDriverEntryOrder
+0x016e	ntdll.dll	NtSetEaFile
+0x016f	ntdll.dll	NtSetHighEventPair
+0x0170	ntdll.dll	NtSetHighWaitLowEventPair
+0x0171	ntdll.dll	NtSetIRTimer
+0x0172	ntdll.dll	NtSetInformationDebugObject
+0x0173	ntdll.dll	NtSetInformationEnlistment
+0x0174	ntdll.dll	NtSetInformationJobObject
+0x0175	ntdll.dll	NtSetInformationKey
+0x0176	ntdll.dll	NtSetInformationResourceManager
+0x0177	ntdll.dll	NtSetInformationToken
+0x0178	ntdll.dll	NtSetInformationTransaction
+0x0179	ntdll.dll	NtSetInformationTransactionManager
+0x017a	ntdll.dll	NtSetInformationVirtualMemory
+0x017b	ntdll.dll	NtSetInformationWorkerFactory
+0x017c	ntdll.dll	NtSetIntervalProfile
+0x017d	ntdll.dll	NtSetIoCompletion
+0x017e	ntdll.dll	NtSetIoCompletionEx
+0x017f	ntdll.dll	NtSetLdtEntries
+0x0180	ntdll.dll	NtSetLowEventPair
+0x0181	ntdll.dll	NtSetLowWaitHighEventPair
+0x0182	ntdll.dll	NtSetQuotaInformationFile
+0x0183	ntdll.dll	NtSetSecurityObject
+0x0184	ntdll.dll	NtSetSystemEnvironmentValue
+0x0185	ntdll.dll	NtSetSystemEnvironmentValueEx
+0x0186	ntdll.dll	NtSetSystemInformation
+0x0187	ntdll.dll	NtSetSystemPowerState
+0x0188	ntdll.dll	NtSetSystemTime
+0x0189	ntdll.dll	NtSetThreadExecutionState
+0x018a	ntdll.dll	NtSetTimer2
+0x018b	ntdll.dll	NtSetTimerEx
+0x018c	ntdll.dll	NtSetTimerResolution
+0x018d	ntdll.dll	NtSetUuidSeed
+0x018e	ntdll.dll	NtSetVolumeInformationFile
+0x018f	ntdll.dll	NtSetWnfProcessNotificationEvent
+0x0190	ntdll.dll	NtShutdownSystem
+0x0191	ntdll.dll	NtShutdownWorkerFactory
+0x0192	ntdll.dll	NtSignalAndWaitForSingleObject
+0x0193	ntdll.dll	NtSinglePhaseReject
+0x0194	ntdll.dll	NtStartProfile
+0x0195	ntdll.dll	NtStopProfile
+0x0196	ntdll.dll	NtSubscribeWnfStateChange
+0x0197	ntdll.dll	NtSuspendProcess
+0x0198	ntdll.dll	NtSuspendThread
+0x0199	ntdll.dll	NtSystemDebugControl
+0x019a	ntdll.dll	NtTerminateJobObject
+0x019b	ntdll.dll	NtTestAlert
+0x019c	ntdll.dll	NtThawRegistry
+0x019d	ntdll.dll	NtThawTransactions
+0x019e	ntdll.dll	NtTraceControl
+0x019f	ntdll.dll	NtTranslateFilePath
+0x01a0	ntdll.dll	NtUmsThreadYield
+0x01a1	ntdll.dll	NtUnloadDriver
+0x01a2	ntdll.dll	NtUnloadKey
+0x01a3	ntdll.dll	NtUnloadKey2
+0x01a4	ntdll.dll	NtUnloadKeyEx
+0x01a5	ntdll.dll	NtUnlockFile
+0x01a6	ntdll.dll	NtUnlockVirtualMemory
+0x01a7	ntdll.dll	NtUnmapViewOfSectionEx
+0x01a8	ntdll.dll	NtUnsubscribeWnfStateChange
+0x01a9	ntdll.dll	NtUpdateWnfStateData
+0x01aa	ntdll.dll	NtVdmControl
+0x01ab	ntdll.dll	NtWaitForAlertByThreadId
+0x01ac	ntdll.dll	NtWaitForDebugEvent
+0x01ad	ntdll.dll	NtWaitForKeyedEvent
+0x01ae	ntdll.dll	NtWaitForWorkViaWorkerFactory
+0x01af	ntdll.dll	NtWaitHighEventPair
+0x01b0	ntdll.dll	NtWaitLowEventPair
+0x1000	dcomp.dll	
+0x1000	gdi32.dll	
+0x1000	minuser.dll	
+0x1001	dcomp.dll	
+0x1001	gdi32.dll	
+0x1001	minuser.dll	
+0x1002	dcomp.dll	
+0x1002	gdi32.dll	
+0x1002	minuser.dll	
+0x1003	dcomp.dll	
+0x1003	gdi32.dll	
+0x1003	minuser.dll	
+0x1004	dcomp.dll	
+0x1004	gdi32.dll	
+0x1004	minuser.dll	
+0x1005	dcomp.dll	
+0x1005	gdi32.dll	
+0x1005	minuser.dll	
+0x1006	dcomp.dll	
+0x1006	gdi32.dll	
+0x1006	minuser.dll	
+0x1007	dcomp.dll	
+0x1007	gdi32.dll	
+0x1007	minuser.dll	
+0x1008	dcomp.dll	
+0x1008	gdi32.dll	
+0x1008	minuser.dll	
+0x1009	dcomp.dll	
+0x1009	gdi32.dll	
+0x1009	minuser.dll	
+0x100a	dcomp.dll	
+0x100a	gdi32.dll	
+0x100a	minuser.dll	
+0x100b	dcomp.dll	
+0x100b	gdi32.dll	
+0x100b	minuser.dll	EnumDisplayMonitors
+0x100c	dcomp.dll	
+0x100c	gdi32.dll	
+0x100c	minuser.dll	
+0x100d	dcomp.dll	
+0x100d	gdi32.dll	
+0x100d	minuser.dll	
+0x100e	dcomp.dll	
+0x100e	gdi32.dll	
+0x100e	minuser.dll	
+0x100f	dcomp.dll	
+0x100f	gdi32.dll	
+0x100f	minuser.dll	
+0x1010	dcomp.dll	
+0x1010	gdi32.dll	
+0x1010	minuser.dll	
+0x1011	dcomp.dll	
+0x1011	gdi32.dll	
+0x1011	minuser.dll	
+0x1012	dcomp.dll	
+0x1012	gdi32.dll	
+0x1012	minuser.dll	
+0x1013	dcomp.dll	
+0x1013	gdi32.dll	
+0x1013	minuser.dll	
+0x1014	dcomp.dll	
+0x1014	gdi32.dll	
+0x1014	minuser.dll	
+0x1015	dcomp.dll	
+0x1015	gdi32.dll	
+0x1015	minuser.dll	
+0x1016	dcomp.dll	
+0x1016	gdi32.dll	
+0x1016	minuser.dll	
+0x1017	dcomp.dll	
+0x1017	gdi32.dll	
+0x1017	minuser.dll	
+0x1018	dcomp.dll	
+0x1018	gdi32.dll	
+0x1018	minuser.dll	
+0x1019	dcomp.dll	
+0x1019	gdi32.dll	
+0x1019	minuser.dll	
+0x101a	dcomp.dll	
+0x101a	gdi32.dll	
+0x101a	minuser.dll	
+0x101b	dcomp.dll	
+0x101b	gdi32.dll	
+0x101b	minuser.dll	
+0x101c	dcomp.dll	
+0x101c	gdi32.dll	
+0x101c	minuser.dll	
+0x101d	dcomp.dll	
+0x101d	gdi32.dll	
+0x101d	minuser.dll	
+0x101e	dcomp.dll	
+0x101e	gdi32.dll	
+0x101e	minuser.dll	
+0x101f	dcomp.dll	
+0x101f	gdi32.dll	
+0x101f	minuser.dll	
+0x1020	dcomp.dll	
+0x1020	gdi32.dll	
+0x1020	minuser.dll	
+0x1021	dcomp.dll	
+0x1021	gdi32.dll	
+0x1021	minuser.dll	
+0x1022	dcomp.dll	
+0x1022	gdi32.dll	
+0x1022	minuser.dll	
+0x1023	dcomp.dll	
+0x1023	gdi32.dll	
+0x1023	minuser.dll	
+0x1024	dcomp.dll	
+0x1024	gdi32.dll	
+0x1024	minuser.dll	
+0x1025	dcomp.dll	
+0x1025	gdi32.dll	
+0x1025	minuser.dll	
+0x1026	dcomp.dll	
+0x1026	gdi32.dll	
+0x1026	minuser.dll	
+0x1027	dcomp.dll	
+0x1027	gdi32.dll	
+0x1027	minuser.dll	
+0x1028	dcomp.dll	
+0x1028	gdi32.dll	
+0x1028	minuser.dll	
+0x1029	dcomp.dll	
+0x1029	gdi32.dll	
+0x1029	minuser.dll	
+0x102a	dcomp.dll	
+0x102a	gdi32.dll	
+0x102a	minuser.dll	
+0x102b	dcomp.dll	
+0x102b	gdi32.dll	
+0x102b	minuser.dll	
+0x102c	dcomp.dll	
+0x102c	gdi32.dll	
+0x102c	minuser.dll	
+0x102d	dcomp.dll	
+0x102d	gdi32.dll	
+0x102d	minuser.dll	
+0x102e	dcomp.dll	
+0x102e	gdi32.dll	
+0x102e	minuser.dll	
+0x102f	dcomp.dll	
+0x102f	gdi32.dll	
+0x102f	minuser.dll	
+0x1030	dcomp.dll	
+0x1030	gdi32.dll	
+0x1030	minuser.dll	
+0x1031	dcomp.dll	
+0x1031	gdi32.dll	
+0x1031	minuser.dll	
+0x1032	dcomp.dll	
+0x1032	gdi32.dll	
+0x1032	minuser.dll	
+0x1033	dcomp.dll	
+0x1033	gdi32.dll	
+0x1033	minuser.dll	
+0x1034	dcomp.dll	
+0x1034	gdi32.dll	
+0x1034	minuser.dll	
+0x1035	dcomp.dll	
+0x1035	gdi32.dll	
+0x1035	minuser.dll	
+0x1036	dcomp.dll	
+0x1036	gdi32.dll	
+0x1036	minuser.dll	
+0x1037	dcomp.dll	
+0x1037	gdi32.dll	
+0x1037	minuser.dll	
+0x1038	dcomp.dll	
+0x1038	gdi32.dll	
+0x1038	minuser.dll	
+0x1039	dcomp.dll	
+0x1039	gdi32.dll	
+0x1039	minuser.dll	
+0x103a	dcomp.dll	
+0x103a	gdi32.dll	
+0x103a	minuser.dll	
+0x103b	dcomp.dll	
+0x103b	gdi32.dll	
+0x103b	minuser.dll	
+0x103c	dcomp.dll	
+0x103c	gdi32.dll	
+0x103c	minuser.dll	
+0x103d	dcomp.dll	
+0x103d	gdi32.dll	
+0x103d	minuser.dll	
+0x103e	dcomp.dll	
+0x103e	gdi32.dll	
+0x103e	minuser.dll	
+0x103f	dcomp.dll	
+0x103f	gdi32.dll	
+0x103f	minuser.dll	
+0x1040	dcomp.dll	
+0x1040	gdi32.dll	
+0x1040	minuser.dll	
+0x1041	dcomp.dll	
+0x1041	gdi32.dll	
+0x1041	minuser.dll	
+0x1042	dcomp.dll	
+0x1042	gdi32.dll	
+0x1042	minuser.dll	
+0x1043	dcomp.dll	
+0x1043	gdi32.dll	
+0x1043	minuser.dll	
+0x1044	dcomp.dll	
+0x1044	gdi32.dll	
+0x1044	minuser.dll	
+0x1045	dcomp.dll	
+0x1045	gdi32.dll	
+0x1045	minuser.dll	
+0x1046	dcomp.dll	
+0x1046	gdi32.dll	
+0x1046	minuser.dll	
+0x1047	dcomp.dll	
+0x1047	gdi32.dll	
+0x1047	minuser.dll	
+0x1048	dcomp.dll	
+0x1048	gdi32.dll	
+0x1048	minuser.dll	
+0x1049	dcomp.dll	
+0x1049	gdi32.dll	
+0x1049	minuser.dll	
+0x104a	dcomp.dll	
+0x104a	gdi32.dll	
+0x104a	minuser.dll	
+0x104b	dcomp.dll	
+0x104b	gdi32.dll	
+0x104b	minuser.dll	
+0x104c	dcomp.dll	
+0x104c	gdi32.dll	
+0x104c	minuser.dll	
+0x104d	dcomp.dll	
+0x104d	gdi32.dll	
+0x104d	minuser.dll	
+0x104e	dcomp.dll	
+0x104e	gdi32.dll	
+0x104e	minuser.dll	
+0x104f	dcomp.dll	
+0x104f	gdi32.dll	
+0x104f	minuser.dll	
+0x1050	dcomp.dll	
+0x1050	gdi32.dll	ConfigureOPMProtectedOutput
+0x1050	minuser.dll	
+0x1051	dcomp.dll	
+0x1051	gdi32.dll	CreateOPMProtectedOutputs
+0x1051	minuser.dll	
+0x1052	dcomp.dll	
+0x1052	gdi32.dll	D3DKMTAcquireKeyedMutex
+0x1052	minuser.dll	
+0x1053	dcomp.dll	
+0x1053	gdi32.dll	D3DKMTAcquireKeyedMutex2
+0x1053	minuser.dll	
+0x1054	dcomp.dll	
+0x1054	gdi32.dll	D3DKMTCacheHybridQueryValue
+0x1054	minuser.dll	
+0x1055	dcomp.dll	
+0x1055	gdi32.dll	D3DKMTCheckExclusiveOwnership
+0x1055	minuser.dll	
+0x1056	dcomp.dll	
+0x1056	gdi32.dll	D3DKMTCheckMonitorPowerState
+0x1056	minuser.dll	
+0x1057	dcomp.dll	
+0x1057	gdi32.dll	D3DKMTCheckMultiPlaneOverlaySupport
+0x1057	minuser.dll	
+0x1058	dcomp.dll	
+0x1058	gdi32.dll	D3DKMTCheckOcclusion
+0x1058	minuser.dll	
+0x1059	dcomp.dll	
+0x1059	gdi32.dll	D3DKMTCheckSharedResourceAccess
+0x1059	minuser.dll	
+0x105a	dcomp.dll	
+0x105a	gdi32.dll	D3DKMTCheckVidPnExclusiveOwnership
+0x105a	minuser.dll	
+0x105b	dcomp.dll	
+0x105b	gdi32.dll	D3DKMTCloseAdapter
+0x105b	minuser.dll	
+0x105c	dcomp.dll	
+0x105c	gdi32.dll	D3DKMTConfigureSharedResource
+0x105c	minuser.dll	
+0x105d	dcomp.dll	
+0x105d	gdi32.dll	D3DKMTCreateAllocation2
+0x105d	minuser.dll	
+0x105e	dcomp.dll	
+0x105e	gdi32.dll	D3DKMTCreateContext
+0x105e	minuser.dll	
+0x105f	dcomp.dll	
+0x105f	gdi32.dll	D3DKMTCreateDCFromMemory
+0x105f	minuser.dll	
+0x1060	dcomp.dll	
+0x1060	gdi32.dll	D3DKMTCreateDevice
+0x1060	minuser.dll	
+0x1061	dcomp.dll	
+0x1061	gdi32.dll	D3DKMTCreateKeyedMutex
+0x1061	minuser.dll	
+0x1062	dcomp.dll	
+0x1062	gdi32.dll	D3DKMTCreateKeyedMutex2
+0x1062	minuser.dll	
+0x1063	dcomp.dll	
+0x1063	gdi32.dll	D3DKMTCreateOutputDupl
+0x1063	minuser.dll	
+0x1064	dcomp.dll	
+0x1064	gdi32.dll	D3DKMTCreateOverlay
+0x1064	minuser.dll	
+0x1065	dcomp.dll	
+0x1065	gdi32.dll	D3DKMTCreateSynchronizationObject2
+0x1065	minuser.dll	
+0x1066	dcomp.dll	
+0x1066	gdi32.dll	D3DKMTDestroyAllocation
+0x1066	minuser.dll	
+0x1067	dcomp.dll	
+0x1067	gdi32.dll	D3DKMTDestroyContext
+0x1067	minuser.dll	
+0x1068	dcomp.dll	
+0x1068	gdi32.dll	D3DKMTDestroyDCFromMemory
+0x1068	minuser.dll	
+0x1069	dcomp.dll	
+0x1069	gdi32.dll	D3DKMTDestroyDevice
+0x1069	minuser.dll	
+0x106a	dcomp.dll	
+0x106a	gdi32.dll	D3DKMTDestroyKeyedMutex
+0x106a	minuser.dll	
+0x106b	dcomp.dll	
+0x106b	gdi32.dll	D3DKMTDestroyOutputDupl
+0x106b	minuser.dll	
+0x106c	dcomp.dll	
+0x106c	gdi32.dll	D3DKMTDestroyOverlay
+0x106c	minuser.dll	
+0x106d	dcomp.dll	
+0x106d	gdi32.dll	D3DKMTDestroySynchronizationObject
+0x106d	minuser.dll	
+0x106e	dcomp.dll	
+0x106e	gdi32.dll	D3DKMTEnumAdapters
+0x106e	minuser.dll	
+0x106f	dcomp.dll	
+0x106f	gdi32.dll	D3DKMTEscape
+0x106f	minuser.dll	
+0x1070	dcomp.dll	
+0x1070	gdi32.dll	D3DKMTFlipOverlay
+0x1070	minuser.dll	
+0x1071	dcomp.dll	
+0x1071	gdi32.dll	D3DKMTGetCachedHybridQueryValue
+0x1071	minuser.dll	
+0x1072	dcomp.dll	
+0x1072	gdi32.dll	D3DKMTGetContextInProcessSchedulingPriority
+0x1072	minuser.dll	
+0x1073	dcomp.dll	
+0x1073	gdi32.dll	D3DKMTGetContextSchedulingPriority
+0x1073	minuser.dll	
+0x1074	dcomp.dll	
+0x1074	gdi32.dll	
+0x1074	minuser.dll	
+0x1075	dcomp.dll	
+0x1075	gdi32.dll	D3DKMTGetDisplayModeList
+0x1075	minuser.dll	
+0x1076	dcomp.dll	
+0x1076	gdi32.dll	D3DKMTGetMultisampleMethodList
+0x1076	minuser.dll	
+0x1077	dcomp.dll	
+0x1077	gdi32.dll	D3DKMTGetOverlayState
+0x1077	minuser.dll	
+0x1078	dcomp.dll	
+0x1078	gdi32.dll	D3DKMTGetPresentHistory
+0x1078	minuser.dll	
+0x1079	dcomp.dll	
+0x1079	gdi32.dll	D3DKMTGetPresentQueueEvent
+0x1079	minuser.dll	
+0x107a	dcomp.dll	
+0x107a	gdi32.dll	D3DKMTGetProcessSchedulingPriorityClass
+0x107a	minuser.dll	
+0x107b	dcomp.dll	
+0x107b	gdi32.dll	D3DKMTGetRuntimeData
+0x107b	minuser.dll	
+0x107c	dcomp.dll	
+0x107c	gdi32.dll	D3DKMTGetScanLine
+0x107c	minuser.dll	
+0x107d	dcomp.dll	
+0x107d	gdi32.dll	D3DKMTGetSharedPrimaryHandle
+0x107d	minuser.dll	
+0x107e	dcomp.dll	
+0x107e	gdi32.dll	D3DKMTGetSharedResourceAdapterLuid
+0x107e	minuser.dll	
+0x107f	dcomp.dll	
+0x107f	gdi32.dll	D3DKMTInvalidateActiveVidPn
+0x107f	minuser.dll	
+0x1080	dcomp.dll	
+0x1080	gdi32.dll	D3DKMTLock
+0x1080	minuser.dll	
+0x1081	dcomp.dll	
+0x1081	gdi32.dll	D3DKMTNetDispGetNextChunkInfo
+0x1081	minuser.dll	
+0x1082	dcomp.dll	
+0x1082	gdi32.dll	D3DKMTNetDispQueryMiracastDisplayDeviceStatus
+0x1082	minuser.dll	
+0x1083	dcomp.dll	
+0x1083	gdi32.dll	D3DKMTNetDispQueryMiracastDisplayDeviceSupport
+0x1083	minuser.dll	
+0x1084	dcomp.dll	
+0x1084	gdi32.dll	D3DKMTOfferAllocations
+0x1084	minuser.dll	
+0x1085	dcomp.dll	
+0x1085	gdi32.dll	D3DKMTOpenAdapterFromDeviceName
+0x1085	minuser.dll	
+0x1086	dcomp.dll	
+0x1086	gdi32.dll	D3DKMTOpenAdapterFromHdc
+0x1086	minuser.dll	
+0x1087	dcomp.dll	
+0x1087	gdi32.dll	D3DKMTOpenAdapterFromLuid
+0x1087	minuser.dll	
+0x1088	dcomp.dll	
+0x1088	gdi32.dll	D3DKMTOpenKeyedMutex
+0x1088	minuser.dll	
+0x1089	dcomp.dll	
+0x1089	gdi32.dll	D3DKMTOpenKeyedMutex2
+0x1089	minuser.dll	
+0x108a	dcomp.dll	
+0x108a	gdi32.dll	D3DKMTOpenNtHandleFromName
+0x108a	minuser.dll	
+0x108b	dcomp.dll	
+0x108b	gdi32.dll	D3DKMTOpenResource2
+0x108b	minuser.dll	
+0x108c	dcomp.dll	
+0x108c	gdi32.dll	D3DKMTOpenResourceFromNtHandle
+0x108c	minuser.dll	
+0x108d	dcomp.dll	
+0x108d	gdi32.dll	D3DKMTOpenSyncObjectFromNtHandle
+0x108d	minuser.dll	
+0x108e	dcomp.dll	
+0x108e	gdi32.dll	D3DKMTOpenSynchronizationObject
+0x108e	minuser.dll	
+0x108f	dcomp.dll	
+0x108f	gdi32.dll	D3DKMTOutputDuplGetFrameInfo
+0x108f	minuser.dll	
+0x1090	dcomp.dll	
+0x1090	gdi32.dll	D3DKMTOutputDuplGetMetaData
+0x1090	minuser.dll	
+0x1091	dcomp.dll	
+0x1091	gdi32.dll	D3DKMTOutputDuplGetPointerShapeData
+0x1091	minuser.dll	
+0x1092	dcomp.dll	
+0x1092	gdi32.dll	D3DKMTOutputDuplPresent
+0x1092	minuser.dll	
+0x1093	dcomp.dll	
+0x1093	gdi32.dll	D3DKMTOutputDuplReleaseFrame
+0x1093	minuser.dll	
+0x1094	dcomp.dll	
+0x1094	gdi32.dll	D3DKMTPinDirectFlipResources
+0x1094	minuser.dll	
+0x1095	dcomp.dll	
+0x1095	gdi32.dll	D3DKMTPollDisplayChildren
+0x1095	minuser.dll	
+0x1096	dcomp.dll	
+0x1096	gdi32.dll	D3DKMTPresent
+0x1096	minuser.dll	
+0x1097	dcomp.dll	
+0x1097	gdi32.dll	D3DKMTPresentMultiPlaneOverlay
+0x1097	minuser.dll	
+0x1098	dcomp.dll	
+0x1098	gdi32.dll	D3DKMTQueryAdapterInfo
+0x1098	minuser.dll	
+0x1099	dcomp.dll	
+0x1099	gdi32.dll	D3DKMTQueryAllocationResidency
+0x1099	minuser.dll	
+0x109a	dcomp.dll	
+0x109a	gdi32.dll	D3DKMTQueryRemoteVidPnSourceFromGdiDisplayName
+0x109a	minuser.dll	
+0x109b	dcomp.dll	
+0x109b	gdi32.dll	D3DKMTQueryResourceInfo
+0x109b	minuser.dll	
+0x109c	dcomp.dll	
+0x109c	gdi32.dll	D3DKMTQueryResourceInfoFromNtHandle
+0x109c	minuser.dll	
+0x109d	dcomp.dll	
+0x109d	gdi32.dll	D3DKMTQueryStatistics
+0x109d	minuser.dll	
+0x109e	dcomp.dll	
+0x109e	gdi32.dll	D3DKMTReclaimAllocations
+0x109e	minuser.dll	
+0x109f	dcomp.dll	
+0x109f	gdi32.dll	D3DKMTReleaseKeyedMutex
+0x109f	minuser.dll	
+0x10a0	dcomp.dll	
+0x10a0	gdi32.dll	D3DKMTReleaseKeyedMutex2
+0x10a0	minuser.dll	
+0x10a1	dcomp.dll	
+0x10a1	gdi32.dll	D3DKMTReleaseProcessVidPnSourceOwners
+0x10a1	minuser.dll	
+0x10a2	dcomp.dll	
+0x10a2	gdi32.dll	D3DKMTRender
+0x10a2	minuser.dll	
+0x10a3	dcomp.dll	
+0x10a3	gdi32.dll	D3DKMTSetAllocationPriority
+0x10a3	minuser.dll	
+0x10a4	dcomp.dll	
+0x10a4	gdi32.dll	D3DKMTSetContextInProcessSchedulingPriority
+0x10a4	minuser.dll	
+0x10a5	dcomp.dll	
+0x10a5	gdi32.dll	D3DKMTSetContextSchedulingPriority
+0x10a5	minuser.dll	
+0x10a6	dcomp.dll	
+0x10a6	gdi32.dll	D3DKMTSetDisplayMode
+0x10a6	minuser.dll	
+0x10a7	dcomp.dll	
+0x10a7	gdi32.dll	D3DKMTSetDisplayPrivateDriverFormat
+0x10a7	minuser.dll	
+0x10a8	dcomp.dll	
+0x10a8	gdi32.dll	D3DKMTSetGammaRamp
+0x10a8	minuser.dll	
+0x10a9	dcomp.dll	
+0x10a9	gdi32.dll	D3DKMTSetProcessSchedulingPriorityClass
+0x10a9	minuser.dll	
+0x10aa	dcomp.dll	
+0x10aa	gdi32.dll	D3DKMTSetQueuedLimit
+0x10aa	minuser.dll	
+0x10ab	dcomp.dll	
+0x10ab	gdi32.dll	D3DKMTSetStereoEnabled
+0x10ab	minuser.dll	
+0x10ac	dcomp.dll	
+0x10ac	gdi32.dll	D3DKMTSetVidPnSourceOwner
+0x10ac	minuser.dll	
+0x10ad	dcomp.dll	
+0x10ad	gdi32.dll	D3DKMTSetVidPnSourceOwner1
+0x10ad	minuser.dll	
+0x10ae	dcomp.dll	
+0x10ae	gdi32.dll	D3DKMTShareObjects
+0x10ae	minuser.dll	
+0x10af	dcomp.dll	
+0x10af	gdi32.dll	D3DKMTSharedPrimaryLockNotification
+0x10af	minuser.dll	
+0x10b0	dcomp.dll	
+0x10b0	gdi32.dll	D3DKMTSharedPrimaryUnLockNotification
+0x10b0	minuser.dll	
+0x10b1	dcomp.dll	
+0x10b1	gdi32.dll	D3DKMTSignalSynchronizationObject2
+0x10b1	minuser.dll	
+0x10b2	dcomp.dll	
+0x10b2	gdi32.dll	D3DKMTUnlock
+0x10b2	minuser.dll	
+0x10b3	dcomp.dll	
+0x10b3	gdi32.dll	D3DKMTUnpinDirectFlipResources
+0x10b3	minuser.dll	
+0x10b4	dcomp.dll	
+0x10b4	gdi32.dll	D3DKMTUpdateOverlay
+0x10b4	minuser.dll	
+0x10b5	dcomp.dll	
+0x10b5	gdi32.dll	D3DKMTWaitForIdle
+0x10b5	minuser.dll	
+0x10b6	dcomp.dll	
+0x10b6	gdi32.dll	D3DKMTWaitForSynchronizationObject2
+0x10b6	minuser.dll	
+0x10b7	dcomp.dll	
+0x10b7	gdi32.dll	D3DKMTWaitForVerticalBlankEvent
+0x10b7	minuser.dll	
+0x10b8	dcomp.dll	
+0x10b8	gdi32.dll	D3DKMTWaitForVerticalBlankEvent2
+0x10b8	minuser.dll	
+0x10b9	dcomp.dll	
+0x10b9	gdi32.dll	DestroyOPMProtectedOutput
+0x10b9	minuser.dll	
+0x10ba	dcomp.dll	
+0x10ba	gdi32.dll	GetCOPPCompatibleOPMInformation
+0x10ba	minuser.dll	
+0x10bb	dcomp.dll	
+0x10bb	gdi32.dll	GetCertificate
+0x10bb	minuser.dll	
+0x10bc	dcomp.dll	
+0x10bc	gdi32.dll	GetCertificateSize
+0x10bc	minuser.dll	
+0x10bd	dcomp.dll	
+0x10bd	gdi32.dll	
+0x10bd	minuser.dll	
+0x10be	dcomp.dll	
+0x10be	gdi32.dll	
+0x10be	minuser.dll	
+0x10bf	dcomp.dll	
+0x10bf	gdi32.dll	
+0x10bf	minuser.dll	
+0x10c0	dcomp.dll	
+0x10c0	gdi32.dll	GetOPMInformation
+0x10c0	minuser.dll	
+0x10c1	dcomp.dll	
+0x10c1	gdi32.dll	GetOPMRandomNumber
+0x10c1	minuser.dll	
+0x10c2	dcomp.dll	
+0x10c2	gdi32.dll	GetSuggestedOPMProtectedOutputArraySize
+0x10c2	minuser.dll	
+0x10c3	dcomp.dll	
+0x10c3	gdi32.dll	
+0x10c3	minuser.dll	
+0x10c4	dcomp.dll	
+0x10c4	gdi32.dll	SetOPMSigningKeyAndSequenceNumbers
+0x10c4	minuser.dll	
+0x10c5	dcomp.dll	
+0x10c5	gdi32.dll	
+0x10c5	minuser.dll	
+0x10c6	dcomp.dll	
+0x10c6	gdi32.dll	D3DKMTNetDispStartMiracastDisplayDevice2
+0x10c6	minuser.dll	
+0x10c7	dcomp.dll	
+0x10c7	gdi32.dll	D3DKMTNetDispStopMiracastDisplayDevice
+0x10c7	minuser.dll	
+0x10c8	dcomp.dll	
+0x10c8	gdi32.dll	
+0x10c8	minuser.dll	RegisterSessionWorkerThread
+0x10c9	dcomp.dll	
+0x10c9	gdi32.dll	
+0x10c9	minuser.dll	
+0x10ca	dcomp.dll	
+0x10ca	gdi32.dll	
+0x10ca	minuser.dll	RegisterCompositorPort
+0x10cb	dcomp.dll	
+0x10cb	gdi32.dll	
+0x10cb	minuser.dll	RegisterSessionProcess
+0x10cc	dcomp.dll	
+0x10cc	gdi32.dll	
+0x10cc	minuser.dll	RegisterNavigationWindowHandle
+0x10cd	dcomp.dll	
+0x10cd	gdi32.dll	
+0x10cd	minuser.dll	RegisterSharedInputGlobal
+0x10ce	dcomp.dll	
+0x10ce	gdi32.dll	
+0x10ce	minuser.dll	SetNavigationServiceSid
+0x10cf	dcomp.dll	
+0x10cf	gdi32.dll	
+0x10cf	minuser.dll	UnregisterNavigationWindowHandle
+0x10d0	dcomp.dll	
+0x10d0	gdi32.dll	
+0x10d0	minuser.dll	
+0x10d1	dcomp.dll	
+0x10d1	gdi32.dll	
+0x10d1	minuser.dll	
+0x10d2	dcomp.dll	
+0x10d2	gdi32.dll	
+0x10d2	minuser.dll	
+0x10d3	dcomp.dll	
+0x10d3	gdi32.dll	
+0x10d3	minuser.dll	
+0x10d4	dcomp.dll	
+0x10d4	gdi32.dll	
+0x10d4	minuser.dll	
+0x10d5	dcomp.dll	
+0x10d5	gdi32.dll	
+0x10d5	minuser.dll	
+0x10d6	dcomp.dll	
+0x10d6	gdi32.dll	
+0x10d6	minuser.dll	
+0x10d7	dcomp.dll	
+0x10d7	gdi32.dll	
+0x10d7	minuser.dll	
+0x10d8	dcomp.dll	
+0x10d8	gdi32.dll	
+0x10d8	minuser.dll	
+0x10d9	dcomp.dll	
+0x10d9	gdi32.dll	
+0x10d9	minuser.dll	
+0x10da	dcomp.dll	
+0x10da	gdi32.dll	
+0x10da	minuser.dll	
+0x10db	dcomp.dll	
+0x10db	gdi32.dll	
+0x10db	minuser.dll	
+0x10dc	dcomp.dll	
+0x10dc	gdi32.dll	
+0x10dc	minuser.dll	
+0x10dd	dcomp.dll	
+0x10dd	gdi32.dll	
+0x10dd	minuser.dll	
+0x10de	dcomp.dll	
+0x10de	gdi32.dll	
+0x10de	minuser.dll	
+0x10df	dcomp.dll	
+0x10df	gdi32.dll	
+0x10df	minuser.dll	
+0x10e0	dcomp.dll	
+0x10e0	gdi32.dll	
+0x10e0	minuser.dll	
+0x10e1	dcomp.dll	
+0x10e1	gdi32.dll	
+0x10e1	minuser.dll	
+0x10e2	dcomp.dll	
+0x10e2	gdi32.dll	
+0x10e2	minuser.dll	
+0x10e3	dcomp.dll	
+0x10e3	gdi32.dll	
+0x10e3	minuser.dll	
+0x10e4	dcomp.dll	
+0x10e4	gdi32.dll	
+0x10e4	minuser.dll	
+0x10e5	dcomp.dll	
+0x10e5	gdi32.dll	
+0x10e5	minuser.dll	
+0x10e6	dcomp.dll	
+0x10e6	gdi32.dll	
+0x10e6	minuser.dll	
+0x10e7	dcomp.dll	
+0x10e7	gdi32.dll	
+0x10e7	minuser.dll	CreateDCompositionHwndTarget
+0x10e8	dcomp.dll	
+0x10e8	gdi32.dll	
+0x10e8	minuser.dll	DestroyDCompositionHwndTarget
+0x10e9	dcomp.dll	
+0x10e9	gdi32.dll	
+0x10e9	minuser.dll	
+0x10ea	dcomp.dll	
+0x10ea	gdi32.dll	
+0x10ea	minuser.dll	
+0x10eb	dcomp.dll	
+0x10eb	gdi32.dll	
+0x10eb	minuser.dll	
+0x10ec	dcomp.dll	
+0x10ec	gdi32.dll	
+0x10ec	minuser.dll	
+0x10ed	dcomp.dll	
+0x10ed	gdi32.dll	
+0x10ed	minuser.dll	
+0x10ee	dcomp.dll	
+0x10ee	gdi32.dll	
+0x10ee	minuser.dll	
+0x10ef	dcomp.dll	
+0x10ef	gdi32.dll	
+0x10ef	minuser.dll	RegisterSessionPort
+0x10f0	dcomp.dll	
+0x10f0	gdi32.dll	
+0x10f0	minuser.dll	
+0x10f1	dcomp.dll	
+0x10f1	gdi32.dll	
+0x10f1	minuser.dll	
+0x10f2	dcomp.dll	
+0x10f2	gdi32.dll	
+0x10f2	minuser.dll	
+0x10f3	dcomp.dll	
+0x10f3	gdi32.dll	
+0x10f3	minuser.dll	UnregisterSessionPort
+0x10f4	dcomp.dll	
+0x10f4	gdi32.dll	
+0x10f4	minuser.dll	

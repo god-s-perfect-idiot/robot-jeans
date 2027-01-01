@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.22)
+project(robotjeans_m3 C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+set(DYNARMIC_DIR "" CACHE PATH "dynarmic source tree (not part of this repository)")
+set(DYNARMIC_TESTS OFF CACHE BOOL "")
+set(DYNARMIC_WARNINGS_AS_ERRORS OFF CACHE BOOL "")
+set(DYNARMIC_USE_BUNDLED_EXTERNALS ON CACHE BOOL "")
+set(DYNARMIC_FRONTENDS "A32" CACHE STRING "")
+add_subdirectory(${DYNARMIC_DIR} dynarmic EXCLUDE_FROM_ALL)
+
+add_library(kernel STATIC kernel/memory.cpp kernel/process.cpp)
+target_include_directories(kernel PUBLIC kernel)
+target_link_libraries(kernel PUBLIC dynarmic)
+
+if(ANDROID)
+    add_library(m3 SHARED kernel/jni.cpp)
+    target_link_libraries(m3 kernel log)
+    target_link_options(m3 PRIVATE -Wl,-z,max-page-size=16384)
+else()
+    add_executable(rjrun kernel/main.cpp)
+    target_link_libraries(rjrun kernel)
+endif()

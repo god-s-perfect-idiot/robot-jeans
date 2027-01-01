@@ -1,0 +1,7 @@
+tools/
+m1/out/
+._*
+.DS_Store
+firmware/
+**/out/
+__pycache__/

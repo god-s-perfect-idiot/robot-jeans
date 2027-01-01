@@ -1,0 +1,9 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtDisplayString
+NtTerminateProcess
+NtAllocateVirtualMemory
+RtlAllocateHeap
+RtlFreeHeap
+RtlInitUnicodeString
+_snwprintf
