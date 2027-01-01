@@ -381,6 +381,37 @@ void RegisterObjectCalls(HandlerTable& t) {
     };
     // No cached language settings: callers read the registry themselves.
     t["NtGetMUIRegistryInfo"] = [](Call&) { return kNotSupported; };
+    t["NtIsUILanguageComitted"] = [](Call&) { return kSuccess; };  // Windows' spelling
+    t["NtQueryDefaultLocale"] = [](Call& c) {
+        c.Out(c.Arg(1), 0x409);
+        return kSuccess;
+    };
+    auto language = [](Call& c) -> uint32_t {
+        return c.Memory().Put<uint16_t>(c.Arg(0), 0x409) ? kSuccess : kAccessViolation;
+    };
+    t["NtQueryDefaultUILanguage"] = language;
+    t["NtQueryInstallUILanguage"] = language;
+    t["NtPrivilegeCheck"] = [](Call& c) {  // every privilege is held
+        c.Memory().Put<uint8_t>(c.Arg(2), 1);
+        return kSuccess;
+    };
+    t["NtMapCMFModule"] = [](Call&) { return kNotSupported; };  // resource cache: none
+    // (type, id, context, base*, size*): maps a code page or normalisation table.
+    t["NtGetNlsSectionPtr"] = [](Call& c) -> uint32_t {
+        const uint32_t type = c.Arg(0), id = c.Arg(1);
+        const std::string name = type == 11 ? Format("c_%u.nls", id)
+                                 : type == 12 ? Format("norm%s.nls", id == 1 ? "nfc" : id == 2 ? "nfd"
+                                                       : id == 5 ? "nfkc" : id == 6 ? "nfkd" : "idna")
+                                              : "l_intl.nls";
+        const std::string host = c.kernel.HostPath(u"\\Windows\\System32\\" + Widen(name));
+        if (host.empty()) return kNameNotFound;
+        const auto data = c.kernel.Contents(host);
+        const uint32_t at = c.process.Allocate(data->size());
+        c.Memory().Write(at, data->data(), data->size());
+        c.Out(c.Arg(3), at);
+        c.Out(c.Arg(4), data->size());
+        return kSuccess;
+    };
     t["NtYieldExecution"] = [](Call&) { return kSuccess; };
 
     t["NtCreateIoCompletion"] = [](Call& c) { return Create(c, std::make_shared<IoCompletion>()); };

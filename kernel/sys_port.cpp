@@ -349,6 +349,35 @@ uint32_t LegacyConnect(Call& c, bool secure) {
     });
 }
 
+// NtListenPort(port, message): waits for a connection request. The real kernel's security
+// monitor connects to the authority's command port; we play that part.
+uint32_t Listen(Call& c) {
+    const auto port = c.As<Port>(c.Arg(0));
+    if (!port) return kInvalidHandle;
+    if (port->name == u"\\SeLsaCommandPort") {
+        static std::vector<std::shared_ptr<Port>> monitor;  // our end, kept alive
+        auto client = std::make_shared<Port>();
+        client->connection = port;
+        Message m;
+        m.bytes.assign(kHeader, 0);
+        const uint16_t total = kHeader;
+        std::memcpy(&m.bytes[2], &total, 2);
+        m.id = next_message++;
+        m.Stamp(kConnectionRequest, 4, 4);
+        connecting[m.id] = client;
+        monitor.push_back(client);
+        port->queue.push_front(std::move(m));
+    }
+    const uint32_t receive = c.Arg(1);
+    AddressSpace* memory = &c.Memory();
+    return c.Wait([=]() -> std::optional<uint32_t> {
+        if (port->queue.empty()) return std::nullopt;
+        const uint32_t status = WriteMessage(*memory, port->queue.front(), receive, 0, 0);
+        port->queue.pop_front();
+        return status;
+    });
+}
+
 // NtAcceptConnectPort(handle*, port context, request, accept, server view, client view)
 uint32_t LegacyAccept(Call& c) {
     Message m;
@@ -482,11 +511,13 @@ uint32_t RemoveCompletions(Call& c, const std::shared_ptr<IoCompletion>& port, u
 Ref MakeKernelPort() {
     auto port = std::make_shared<Port>();
     port->kernel = true;
+    port->max_message = 0x100;  // lsass insists
     return port;
 }
 
 void RegisterPortCalls(HandlerTable& t) {
     t["NtAlpcCreatePort"] = CreatePort;
+    t["NtListenPort"] = Listen;
     t["NtConnectPort"] = [](Call& c) { return LegacyConnect(c, false); };
     t["NtSecureConnectPort"] = [](Call& c) { return LegacyConnect(c, true); };
     t["NtAcceptConnectPort"] = LegacyAccept;
@@ -517,6 +548,15 @@ void RegisterPortCalls(HandlerTable& t) {
         if (c.Arg(1) != 0) return kInvalidInfoClass;
         const uint32_t basic[3] = {0, 0, port->context};  // flags, sequence, context
         return c.Reply(c.Arg(2), c.Arg(3), c.Arg(4), basic, sizeof basic);
+    };
+    // (port, message, class, buffer, length, returned*)
+    t["NtAlpcQueryInformationMessage"] = [](Call& c) -> uint32_t {
+        const uint32_t kind = c.Arg(2), length = c.Arg(4);
+        const uint8_t system_sid[12] = {1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0};
+        if (kind == 0) return c.Reply(c.Arg(3), length, c.Arg(5), system_sid, sizeof system_sid);
+        const uint64_t modified = 1;
+        if (kind == 1) return c.Reply(c.Arg(3), length, c.Arg(5), &modified, sizeof modified);
+        return kInvalidInfoClass;
     };
     t["NtAlpcCancelMessage"] = [](Call&) { return kSuccess; };
     t["NtAlpcDisconnectPort"] = [](Call&) { return kSuccess; };

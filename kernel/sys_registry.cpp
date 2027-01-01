@@ -215,6 +215,8 @@ void RegisterRegistryCalls(HandlerTable& t) {
         c.Out(c.Arg(5), used);
         return used <= room ? kSuccess : kBufferOverflow;
     };
+    // No licensing policy is loaded, so every value is absent.
+    t["NtQueryLicenseValue"] = [](Call&) { return kNameNotFound; };
     t["NtFlushKey"] = [](Call&) { return kSuccess; };
     t["NtSetInformationKey"] = [](Call&) { return kSuccess; };
 }
