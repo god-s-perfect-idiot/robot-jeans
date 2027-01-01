@@ -155,6 +155,10 @@ void Process::ExceptionRaised(uint32_t pc, Dynarmic::A32::Exception e) {
         jit->HaltExecution(Dynarmic::HaltReason::UserDefined1);
         return;
     }
+    if (instruction == 0xDEFB) {  // __fastfail: the program gives up, with a reason in r0
+        Fault(Format("fast fail %u", jit->Regs()[0]));
+        return;
+    }
     Fault(Format("CPU exception %d at %08x", static_cast<int>(e), pc));
 }
 void Process::AddTicks(uint64_t n) { ticks = n > ticks ? 0 : ticks - n; }
@@ -405,7 +409,8 @@ void Kernel::BuildNamespace() {
     device(u"\\Device\\CNG");
     Insert(u"\\Device\\DeviceApi", std::make_shared<Directory>(), nullptr);
     device(u"\\Device\\DeviceApi\\CMApi");  // the device manager's query interface
-    Insert(u"\\SeRmCommandPort", MakeKernelPort(), nullptr);
+    Insert(u"\\SeRmCommandPort", MakeKernelPort(), nullptr);  // security monitor
+    Insert(u"\\PowerPort", MakeKernelPort(), nullptr);        // power manager
     link(u"\\SystemRoot", u"\\Device\\HarddiskVolume1\\Windows");
     link(u"\\??\\C:", u"\\Device\\HarddiskVolume1");
     link(u"\\??\\NUL", u"\\Device\\Null");
@@ -506,11 +511,16 @@ void Kernel::RunSlice(Thread& t) {
             continue;
         }
         if (!p.fault.empty()) {
+            // There is no exception dispatch yet, so a fault ends its process and no other.
             std::string regs;
             for (int i = 0; i < 15; i++) regs += Format(" r%d=%x", i, jit.Regs()[i]);
-            Stop(Format("%s thread %u: %s at pc %s lr %s;%s", p.image_name.c_str(), t.id,
-                        p.fault.c_str(), p.Describe(jit.Regs()[15]).c_str(),
-                        p.Describe(jit.Regs()[14]).c_str(), regs.c_str()));
+            events.push_back(Format("%s thread %u: %s at pc %s lr %s;%s", p.image_name.c_str(), t.id,
+                                    p.fault.c_str(), p.Describe(jit.Regs()[15]).c_str(),
+                                    p.Describe(jit.Regs()[14]).c_str(), regs.c_str()));
+            log(events.back());
+            const bool aborted = p.fault.rfind("fast fail", 0) == 0;
+            p.fault.clear();
+            EndProcess(p, aborted ? 0xC0000409 : kAccessViolation);
         } else if (Dynarmic::Has(why, Dynarmic::HaltReason::UserDefined2)) {
             save();
             SystemCall(p, t);

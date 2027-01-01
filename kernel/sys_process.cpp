@@ -512,8 +512,42 @@ uint32_t Continue(Call& c) {
     return kSuccess;
 }
 
-uint32_t OpenToken(Call& c, uint32_t handle_out) {
-    return c.Return(handle_out, std::make_shared<Token>()) ? kSuccess : kAccessViolation;
+// A new token, carrying over the groups of the one it is made from.
+uint32_t OpenToken(Call& c, uint32_t handle_out, const std::shared_ptr<Token>& source = nullptr) {
+    auto token = std::make_shared<Token>();
+    if (source) token->groups = source->groups;
+    return c.Return(handle_out, token) ? kSuccess : kAccessViolation;
+}
+
+// NtCreateToken and NtCreateTokenEx(handle*, access, attributes, type, logon id*, expiry*, user,
+// groups, ...): the security authority builds tokens, and their groups matter to its callers.
+uint32_t CreateToken(Call& c) {
+    auto token = std::make_shared<Token>();
+    const uint32_t list = c.Arg(7);
+    const uint32_t count = list ? std::min(c.Memory().Get<uint32_t>(list), 256u) : 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t sid = c.Memory().Get<uint32_t>(list + 4 + 8 * i);
+        const uint32_t parts = c.Memory().Get<uint8_t>(sid + 1);
+        Token::Group group{std::vector<uint8_t>(8 + 4 * std::min(parts, 15u)),
+                           c.Memory().Get<uint32_t>(list + 8 + 8 * i)};
+        if (!c.Memory().Read(sid, group.sid.data(), group.sid.size())) return kAccessViolation;
+        token->groups.push_back(std::move(group));
+    }
+    return c.Return(c.Arg(0), token) ? kSuccess : kAccessViolation;
+}
+
+std::vector<Token::Group> Groups(const std::shared_ptr<Token>& token) {
+    // Everyone, Administrators and a logon session identifier.
+    const Token::Group logon = {{1, 3, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0xE7, 3, 0, 0}, 0xC0000007};
+    if (!token || token->groups.empty())
+        return {{{1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0}, 7},
+                {{1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 0x20, 2, 0, 0}, 15},
+                logon};
+    std::vector<Token::Group> list = token->groups;
+    if (std::none_of(list.begin(), list.end(),
+                     [](const auto& g) { return (g.attributes & 0xC0000000) == 0xC0000000; }))
+        list.push_back(logon);
+    return list;
 }
 
 // A token that says: the local system account, not elevated-limited, session 0.
@@ -547,17 +581,23 @@ uint32_t QueryToken(Call& c) {
         if (length < size) return kBufferTooSmall;
         return c.Memory().Write(buffer, list.data(), size) ? kSuccess : kAccessViolation;
     }
-    if (kind == 2) {  // groups: Everyone and Administrators, both enabled
-        const uint8_t everyone[12] = {1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0};
-        const uint8_t admins[16] = {1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 0x20, 2, 0, 0};
-        const uint32_t size = 20 + sizeof everyone + sizeof admins;
+    if (kind == 2) {  // groups: a count, {identifier*, attributes} for each, then the identifiers
+        const auto groups = Groups(c.As<Token>(c.Arg(0)));
+        uint32_t size = 4 + 8 * groups.size(), at = size;
+        for (const auto& g : groups) size += g.sid.size();
         c.Out(returned, size);
         if (length < size) return kBufferTooSmall;
-        const uint32_t header[5] = {2, buffer + 20, 7, buffer + 32, 15};
-        c.Memory().Write(buffer, header, sizeof header);
-        c.Memory().Write(buffer + 20, everyone, sizeof everyone);
-        c.Memory().Write(buffer + 32, admins, sizeof admins);
+        c.Memory().Put<uint32_t>(buffer, groups.size());
+        for (size_t i = 0; i < groups.size(); at += groups[i++].sid.size()) {
+            c.Memory().Put<uint32_t>(buffer + 4 + 8 * i, buffer + at);
+            c.Memory().Put<uint32_t>(buffer + 8 + 8 * i, groups[i].attributes);
+            c.Memory().Write(buffer + at, groups[i].sid.data(), groups[i].sid.size());
+        }
         return kSuccess;
+    }
+    if (kind == 11) {  // restricting groups: none
+        const uint32_t count = 0;
+        return c.Reply(buffer, length, returned, &count, sizeof count);
     }
     if (kind == 6) {  // default access list: a pointer to an empty one
         const uint32_t size = 4 + 8;
@@ -586,7 +626,7 @@ uint32_t QueryToken(Call& c) {
         return c.Reply(buffer, length, returned, &none, sizeof none);
     }
     uint32_t value = kind == 8 ? 1 : 0;
-    if (kind == 8 || kind == 12 || kind == 18 || kind == 20 || kind == 29)
+    if (kind == 8 || kind == 12 || kind == 18 || kind == 20 || kind == 26 || kind == 29)
         return c.Reply(buffer, length, returned, &value, sizeof value);
     c.kernel.log(Format("  (token information class %u not provided)", kind));
     return kInvalidInfoClass;
@@ -649,15 +689,20 @@ void RegisterProcessCalls(HandlerTable& t) {
         return thread && thread->impersonating ? OpenToken(c, c.Arg(4)) : kNoToken;
     };
     // Tokens carry no identity here: every one reads back as the system account.
-    t["NtCreateToken"] = [](Call& c) { return OpenToken(c, c.Arg(0)); };
-    t["NtCreateTokenEx"] = t["NtCreateToken"];
-    t["NtCreateLowBoxToken"] = t["NtCreateToken"];
-    t["NtFilterToken"] = [](Call& c) { return OpenToken(c, c.Arg(5)); };
+    t["NtCreateToken"] = CreateToken;
+    t["NtCreateTokenEx"] = CreateToken;
+    t["NtCreateLowBoxToken"] = [](Call& c) { return OpenToken(c, c.Arg(0)); };
+    t["NtFilterToken"] = [](Call& c) { return OpenToken(c, c.Arg(5), c.As<Token>(c.Arg(0))); };
     t["NtCompareTokens"] = [](Call& c) -> uint32_t {
         return c.Memory().Put<uint8_t>(c.Arg(2), 1) ? kSuccess : kAccessViolation;
     };
-    t["NtDuplicateToken"] = [](Call& c) { return OpenToken(c, c.Arg(5)); };
+    t["NtDuplicateToken"] = [](Call& c) { return OpenToken(c, c.Arg(5), c.As<Token>(c.Arg(0))); };
     t["NtQueryInformationToken"] = QueryToken;
+    // (token, names, count, buffer, length, returned*): no token carries any security attribute.
+    t["NtQuerySecurityAttributesToken"] = [](Call& c) -> uint32_t {
+        const uint32_t none[3] = {1, 0, 0};  // version 1, no attributes, no array
+        return c.Reply(c.Arg(3), c.Arg(4), c.Arg(5), none, sizeof none);
+    };
     // (handle*, port, message, flags, access, attributes): the client id is in the message.
     t["NtAlpcOpenSenderProcess"] = [](Call& c) -> uint32_t {
         const uint32_t id = c.Memory().Get<uint32_t>(c.Arg(2) + 8);

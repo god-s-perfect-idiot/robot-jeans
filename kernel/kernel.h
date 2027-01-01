@@ -129,6 +129,11 @@ struct IoCompletion : Object {
 };
 struct Token : Object {
     const char* Type() const override { return "Token"; }
+    struct Group {
+        std::vector<uint8_t> sid;
+        uint32_t attributes;
+    };
+    std::vector<Group> groups;  // empty: the kernel's own list
 };
 struct Timer : Object {
     const char* Type() const override { return "Timer"; }

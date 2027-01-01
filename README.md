@@ -9,7 +9,7 @@ gets there. The design choice so far is not to do that (see [How it works](#how-
 
 > **Status (2027-01-01):** four of six milestones are done. Microsoft's unchanged `smss.exe` starts
 > `csrss.exe` on our kernel, inside an Android app, and the boot goes on to `services.exe`,
-> `lsass.exe` and `svchost.exe`. Nothing is drawn on screen yet. Read [Status](#status) before judging the project.
+> `lsass.exe` and several service hosts. Nothing is drawn on screen yet. Read [Status](#status) before judging the project.
 
 ---
 

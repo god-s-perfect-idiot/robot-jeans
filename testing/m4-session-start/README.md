@@ -1,8 +1,8 @@
 # Milestone 4: session start
 
 Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel. Work has since carried the
-same boot further, on the Mac and in the app on a Galaxy S24 (about 7 s there, 39,000 system
-calls, 146 different).
+same boot further: on the Mac it now makes about 76,000 system calls (160 different) and starts
+service processes. The last phone run, on a Galaxy S24, was at the first `svchost.exe`.
 
 ## How far the boot gets
 
@@ -11,14 +11,16 @@ calls, 146 different).
 | `smss.exe` (master) | Running |
 | `BootPrep.exe` | Exits with an error. It writes to the data partition, which we do not support |
 | `smss.exe` (session 0) | Does its job and exits cleanly |
-| `csrss.exe` | Running, serving requests |
-| `wininit.exe` | Running |
-| `services.exe` | Running; has loaded its driver list and started a service host |
-| `lsass.exe` | Running, with its security library initialised |
-| `svchost.exe` | Running |
+| `csrss.exe`, `wininit.exe`, `lsass.exe` | Running |
+| `services.exe` | Running and starting services |
+| `svchost.exe` (`DcomLaunch`, `RPCSS`) | Running, with several services each |
+| `svchost.exe` (most other groups) | Exit with an error while COM sets up its security |
+| `OEMServiceHost.exe` | Running |
+| `nvupdater.exe`, `InBoxPowerWDSvc.exe` | Abort themselves |
 
-Then every thread is waiting. **Next:** find what `services.exe` and `svchost.exe` are waiting for,
-so that the remaining services start.
+Then every thread is waiting. **Next:** `combase.dll` asks the kernel for policy data
+(`NtQuerySystemInformation` class 134) and rejects our empty answer, which makes the other service
+hosts give up.
 
 No screen output yet. `win32k` (windows, drawing, input) has not been called at all.
 
@@ -50,10 +52,12 @@ that never reach the kernel were found. `tools/dis.py` disassembles a DLL at an 
 
 - One host thread runs every guest thread in turn.
 - No security: every access and privilege check succeeds, and every process is the system account.
+  A token made by the security authority keeps its groups, and nothing else.
+- A fault or abort ends its process: there is no exception dispatch.
 - The C: volume is read only. The registry changes in memory and is not saved.
 - Inherited handles: a child that asks gets all of its parent's handles.
-- ALPC covers connect, accept, send, receive, reply and a client's shared view. No handle passing
-  or port-closed notices. The security monitor's side of its handshake with `lsass.exe` is faked, and every command sent
+- ALPC covers connect, accept, send, receive, reply, late replies and a client's shared view. No
+  handle passing or port-closed notices. The power manager's port accepts and says nothing. The security monitor's side of its handshake with `lsass.exe` is faked, and every command sent
   to it succeeds.
 - Asynchronous I/O, APCs and kernel-raised guest exceptions are missing.
 - Kernel drivers are not run; loading one just reports success.

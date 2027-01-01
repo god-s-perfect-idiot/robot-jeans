@@ -195,9 +195,13 @@ uint32_t QuerySystem(Call& c, bool extended) {
         const uint32_t info[4] = {};
         return reply(info, sizeof info);
     }
-    case 134: {  // boot environment
-        const uint8_t info[32] = {};
-        return reply(info, sizeof info);
+    case 134: {  // policy data: {input*, output*, input size, output size, version}; empty lists
+        if (c.Arg(2) < 20) return kInfoLengthMismatch;
+        const uint32_t output = c.Memory().Get<uint32_t>(buffer + 4);
+        const std::vector<uint8_t> zero(std::min(c.Memory().Get<uint32_t>(buffer + 12), 64u));
+        if (zero.size() < 4 || !c.Memory().Write(output, zero.data(), zero.size())) return kBufferTooSmall;
+        c.Memory().Put<uint32_t>(buffer + 12, zero.size());
+        return kSuccess;
     }
     case 107: {  // logical processors and groups, for one processor
         const uint32_t relation = c.Memory().Get<uint32_t>(c.Arg(1));
@@ -409,6 +413,23 @@ void RegisterObjectCalls(HandlerTable& t) {
     t["NtQueryWnfStateData"] = [](Call& c) {
         c.Out(c.Arg(3), 0);  // change stamp
         c.Out(c.Arg(5), 0);  // size
+        return kSuccess;
+    };
+    // (name*, class, scope, buffer, size): every name exists and nobody listens to it.
+    t["NtQueryWnfStateNameInformation"] = [](Call& c) {
+        return c.Out(c.Arg(3), c.Arg(1) == 0) ? kSuccess : kAccessViolation;
+    };
+    t["NtQueryInformationJobObject"] = [](Call&) { return kAccessDenied; };  // in no job
+    // Identifiers built from a time, a count and a machine seed.
+    t["NtSetUuidSeed"] = [](Call&) { return kSuccess; };
+    t["NtAllocateUuids"] = [](Call& c) {  // (time*, range*, sequence*, seed)
+        static uint64_t next = 0;
+        next = std::max<uint64_t>(next + 0x10000, SystemTime());
+        c.Memory().Put<uint64_t>(c.Arg(0), next);
+        c.Out(c.Arg(1), 0x10000);
+        c.Out(c.Arg(2), 1);
+        const uint8_t seed[6] = {2, 'r', 'j', 0, 0, 1};
+        c.Memory().Write(c.Arg(3), seed, sizeof seed);
         return kSuccess;
     };
     for (const char* name : {"NtSubscribeWnfStateChange", "NtUnsubscribeWnfStateChange",

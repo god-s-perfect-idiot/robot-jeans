@@ -63,6 +63,7 @@ struct Port;
 struct Message {
     std::vector<uint8_t> bytes;  // header and data
     uint32_t id = 0, port_context = 0;
+    uint32_t context = 0;  // the sender's own value, handed back to it with the reply
     std::shared_ptr<Port> from;  // the client port, for requests
     uint32_t view_base = 0, view_size = 0;  // a client's shared view, as the receiver sees it
     std::shared_ptr<Section> section;  // data passed by reference: mapped when received
@@ -95,6 +96,8 @@ struct Port : Object {
     std::shared_ptr<IoCompletion> completion;
     uint32_t key = 0;
     std::map<uint32_t, std::optional<Message>> replies;  // requests this port is waiting on
+    std::map<uint32_t, uint32_t> expected;  // sent without waiting: id -> the sender's context
+    std::map<uint32_t, uint32_t> sent;  // the sender's context of requests being waited on
     std::optional<uint32_t> refused;
     bool Signaled() const override { return !queue.empty(); }
 
@@ -167,7 +170,7 @@ uint32_t WriteMessage(AddressSpace& memory, const Message& m, uint32_t at, uint3
         if (allocated & 0x20000000) {  // context: port, message, sequence, message id, callback id
             const uint32_t offset =
                 8 + (allocated & 0x80000000 ? 12 : 0) + (allocated & 0x40000000 ? 16 : 0);
-            const uint32_t words[5] = {m.port_context, 0, m.id, m.id, 0};
+            const uint32_t words[5] = {m.port_context, m.context, m.id, m.id, 0};
             memory.Write(attributes + offset, words, sizeof words);
             valid |= 0x20000000;
         }
@@ -188,6 +191,12 @@ uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, uint32_
         const auto found = port_sections.views.find({&c.process, base});
         if (found != port_sections.views.end()) m.section = found->second;
     }
+    uint32_t context = 0;
+    if (attributes && (c.Memory().Get<uint32_t>(attributes + 4) & 0x20000000)) {
+        const uint32_t allocated = c.Memory().Get<uint32_t>(attributes);
+        context = c.Memory().Get<uint32_t>(attributes + 8 + (allocated & 0x80000000 ? 12 : 0) +
+                                           (allocated & 0x40000000 ? 16 : 0) + 4);
+    }
     uint32_t id;
     std::memcpy(&id, &m.bytes[16], 4);
     // A reply goes back to whoever is waiting for this message id.
@@ -196,11 +205,19 @@ uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, uint32_
     for (const auto& [handle, object] : c.process.handles)
         if (auto other = std::dynamic_pointer_cast<Port>(object)) clients.push_back(other->peer.lock());
     for (const auto& client : clients)
-        if (id && client && client->replies.count(id)) waiter = client;
+        if (id && client && (client->replies.count(id) || client->expected.count(id))) waiter = client;
     if (waiter) {
         m.id = id;
         m.Stamp(kReply, c.process.id, c.thread.id);
-        waiter->replies[id] = std::move(m);
+        if (const auto found = waiter->expected.find(id); found != waiter->expected.end()) {
+            m.context = found->second;
+            waiter->expected.erase(found);
+            waiter->Deliver(std::move(m));
+        } else {
+            m.context = waiter->sent[id];
+            waiter->sent.erase(id);
+            waiter->replies[id] = std::move(m);
+        }
     } else {
         m.id = next_message++;
         const bool request = sync || (m.Type() & 0xFF) != kDatagram;
@@ -212,7 +229,16 @@ uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, uint32_
         const auto server = port->peer.lock();
         m.port_context = server ? server->context : 0;
         m.from = port;
-        if (sync) port->replies[m.id].reset(), *waiting_for = m.id;
+        if (target->kernel && sync) {  // served by us: every request succeeds, answering nothing
+            std::fill(m.bytes.begin() + kHeader, m.bytes.end(), 0);
+            m.Stamp(kReply, c.process.id, c.thread.id);
+            port->sent[m.id] = context, *waiting_for = m.id;
+            m.context = context;
+            port->replies[*waiting_for] = std::move(m);
+            return kSuccess;
+        }
+        if (sync) port->replies[m.id].reset(), port->sent[m.id] = context, *waiting_for = m.id;
+        else if (request) port->expected[m.id] = context;
         target->Deliver(std::move(m));
     }
     return kSuccess;
@@ -311,7 +337,8 @@ uint32_t Connect(Call& c, bool extended) {
     const uint32_t id = m.id;
     connecting[id] = client;
     client->replies[id].reset();
-    server->Deliver(std::move(m));
+    if (server->kernel) client->replies[id] = std::move(m);
+    else server->Deliver(std::move(m));
     const int64_t deadline = Deadline(c, c.Arg(10));
     Process* process = &c.process;
     return c.Wait([=]() -> std::optional<uint32_t> {
@@ -654,6 +681,12 @@ void RegisterPortCalls(HandlerTable& t) {
         return c.Out(c.Arg(3), port_sections.next += 4) ? kSuccess : kAccessViolation;
     };
     t["NtAlpcDeleteResourceReserve"] = [](Call&) { return kSuccess; };
+    // A client's identity, captured once for reuse. There is only one identity here.
+    t["NtAlpcCreateSecurityContext"] = [](Call& c) -> uint32_t {  // (port, flags, {flags, qos, handle})
+        return c.Out(c.Arg(2) + 8, port_sections.next += 4) ? kSuccess : kAccessViolation;
+    };
+    t["NtAlpcDeleteSecurityContext"] = [](Call&) { return kSuccess; };
+    t["NtAlpcRevokeSecurityContext"] = [](Call&) { return kSuccess; };
     t["NtAlpcCancelMessage"] = [](Call&) { return kSuccess; };
     t["NtAlpcDisconnectPort"] = [](Call&) { return kSuccess; };
     // (handle*, access, attributes, completion port, process, start, parameter, max, reserve, commit)
