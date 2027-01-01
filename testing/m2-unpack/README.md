@@ -2,10 +2,12 @@
 
 ## Run
 
-    E=/Volumes/rjtools/extract          # output stays outside the repository
-    python3 -I ffu.py ../firmware/RM-1074_*.ffu $E MainOS
-    python3 -I ntfs.py $E/MainOS.img $E/MainOS
-    python3 -I syscalls.py $E/MainOS/Windows syscalls.tsv
+The tools are in `tools/`. From the repository root, with output kept outside the repository:
+
+    E=/Volumes/rjtools/extract
+    python3 -I tools/ffu.py firmware/RM-1074_*.ffu $E MainOS
+    python3 -I tools/ntfs.py $E/MainOS.img $E/MainOS
+    python3 -I tools/syscalls.py $E/MainOS/Windows docs/syscalls.tsv
 
 `ntfs.py` refuses to write into an existing directory. Only Python's standard library is used.
 
@@ -24,7 +26,7 @@
 
 ## System calls
 
-A stub is `mov r12, #number; svc #1; bx lr`. `syscalls.tsv` lists every stub found in 1,759
+A stub is `mov r12, #number; svc #1; bx lr`. [`docs/syscalls.tsv`](../../docs/syscalls.tsv) lists every stub found in 1,759
 ARM32 programs and libraries.
 
 | Interface | Calls | Numbers | Names known | Stubs live in |

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds the milestone 3 kernel and test program. Usage: ./build.sh [guest|host|apk|all]
+# Builds Robot Jeans: the Android app, the Mac command-line runner and our test program. Usage: ./build.sh [guest|host|apk|all]
 # All tools, caches and intermediates live in the disk image on samdisk.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$HERE")
 T=/Volumes/rjtools
-[ -d "$T" ] || hdiutil attach "$ROOT/tools/tools.sparseimage" >/dev/null
+[ -d "$T" ] || hdiutil attach "$ROOT/.toolchain/tools.sparseimage" >/dev/null
 export TMPDIR=$T/tmp
 
 NDK=$T/android-ndk-r27d
@@ -15,7 +15,7 @@ CMAKE=$T/cmake/bin/cmake
 SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}   # existing install, read only
 BT=$SDK/build-tools/35.0.0
 PLATFORM=$SDK/platforms/android-35/android.jar
-OUT=$T/build-m3
+OUT=$T/build-robotjeans
 mkdir -p "$OUT" "$HERE/out"
 
 COMMON=(-G Ninja -DCMAKE_MAKE_PROGRAM="$T/cmake/bin/ninja" -DCMAKE_BUILD_TYPE=Release
@@ -24,8 +24,8 @@ COMMON=(-G Ninja -DCMAKE_MAKE_PROGRAM="$T/cmake/bin/ninja" -DCMAKE_BUILD_TYPE=Re
 
 guest() {
     "$LLVM/clang" --target=thumbv7-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
-        -c "$HERE/guest/hello.c" -o "$OUT/hello.obj"
-    "$LLVM/llvm-dlltool" -m arm -d "$HERE/guest/ntdll.def" -l "$OUT/ntdll.lib"
+        -c "$ROOT/testing/programs/hello.c" -o "$OUT/hello.obj"
+    "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/ntdll.def" -l "$OUT/ntdll.lib"
     "$LLVM/lld-link" /machine:arm /subsystem:native /entry:NtProcessStartup /nodefaultlib \
         /base:0x400000 /out:"$OUT/hello.exe" "$OUT/hello.obj" "$OUT/ntdll.lib"
 }
@@ -42,29 +42,29 @@ apk() {
         -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
         -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH >"$OUT/android-configure.log"
-    "$CMAKE" --build "$OUT/android" --target m3
+    "$CMAKE" --build "$OUT/android" --target robotjeans
 
     local A=$OUT/apk
     rm -rf "$A"
     mkdir -p "$A/assets" "$A/lib/arm64-v8a" "$A/classes" "$A/dex"
     cp "$OUT/hello.exe" "$A/assets/"
-    "$LLVM/llvm-strip" "$OUT/android/libm3.so" -o "$A/lib/arm64-v8a/libm3.so"
+    "$LLVM/llvm-strip" "$OUT/android/librobotjeans.so" -o "$A/lib/arm64-v8a/librobotjeans.so"
     # samdisk is ExFAT: skip macOS "._" files.
-    find "$HERE/app/java" -name '*.java' ! -name '._*' -print0 |
+    find "$HERE/java" -name '*.java' ! -name '._*' -print0 |
         xargs -0 javac --release 11 -classpath "$PLATFORM" -d "$A/classes"
     find "$A/classes" -name '*.class' -print0 |
         xargs -0 "$BT/d8" --min-api 29 --lib "$PLATFORM" --output "$A/dex"
-    cp "$HERE/app/AndroidManifest.xml" "$A/AndroidManifest.xml"
+    cp "$HERE/AndroidManifest.xml" "$A/AndroidManifest.xml"
     "$BT/aapt2" link -o "$A/base.apk" -I "$PLATFORM" --manifest "$A/AndroidManifest.xml" -A "$A/assets"
-    (cd "$A" && cp dex/classes.dex . && zip -q base.apk classes.dex lib/arm64-v8a/libm3.so)
+    (cd "$A" && cp dex/classes.dex . && zip -q base.apk classes.dex lib/arm64-v8a/librobotjeans.so)
     "$BT/zipalign" -f -p 4 "$A/base.apk" "$A/aligned.apk"
     # A throwaway key for local test installs only.
     [ -f "$T/debug.keystore" ] || keytool -genkeypair -keystore "$T/debug.keystore" -alias debug \
         -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
         -dname "CN=Robot Jeans Debug"
     "$BT/apksigner" sign --ks "$T/debug.keystore" --ks-pass pass:android \
-        --out "$HERE/out/robotjeans-m3.apk" "$A/aligned.apk"
-    echo "built $HERE/out/robotjeans-m3.apk"
+        --out "$HERE/out/robotjeans.apk" "$A/aligned.apk"
+    echo "built $HERE/out/robotjeans.apk"
 }
 
 case "${1:-all}" in

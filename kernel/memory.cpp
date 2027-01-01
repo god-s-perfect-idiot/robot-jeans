@@ -59,9 +59,25 @@ bool AddressSpace::Commit(uint32_t address, uint32_t size, uint32_t protect) {
 
 void AddressSpace::Decommit(uint32_t address, uint32_t size) {
     for (uint64_t a = address & ~(kPage - 1); a < uint64_t{address} + size && a < kUserTop; a += kPage) {
-        if (pages_[a / kPage].protect) std::memset(base_ + a, 0, kPage);  // recommit reads zero
-        pages_[a / kPage].protect = 0;
+        Page& p = pages_[a / kPage];
+        if (p.shared) continue;  // a view's pages stay until the view is unmapped
+        if (p.protect) std::memset(base_ + a, 0, kPage);  // recommit reads zero
+        p.protect = 0;
     }
+}
+
+bool AddressSpace::MapShared(uint32_t address, uint32_t size, int fd, uint64_t offset,
+                             uint32_t protect) {
+    const uint64_t length = RoundUp(size, host_page_);
+    if (address % host_page_ || offset % host_page_) return false;
+    if (mmap(base_ + address, length, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd,
+             offset) == MAP_FAILED)
+        return false;
+    for (uint64_t a = address; a < uint64_t{address} + size; a += kPage) {
+        pages_[a / kPage].protect = protect;
+        pages_[a / kPage].shared = true;
+    }
+    return true;
 }
 
 void AddressSpace::Release(uint32_t address, uint32_t size) {
@@ -69,7 +85,12 @@ void AddressSpace::Release(uint32_t address, uint32_t size) {
     uint64_t a = address;
     for (; a < uint64_t{address} + size && a < kUserTop && pages_[a / kPage].allocation == allocation;
          a += kPage) {
-        Decommit(static_cast<uint32_t>(a), kPage);
+        if (pages_[a / kPage].shared) {
+            if (a % host_page_ == 0)
+                mmap(base_ + a, host_page_, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
+        } else {
+            Decommit(static_cast<uint32_t>(a), kPage);
+        }
         pages_[a / kPage] = {};
     }
     for (const uint32_t rest = static_cast<uint32_t>(a);

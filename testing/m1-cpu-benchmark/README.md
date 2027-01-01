@@ -10,7 +10,8 @@ Question: how much slower is 32-bit ARM code under a translator, on a real phone
     adb shell am start -n org.robotjeans.m1/.MainActivity
     adb logcat -s RobotJeans
 
-Tools live in `../tools/tools.sparseimage` (mounted at `/Volumes/rjtools`), because samdisk is
+Tools live in `.toolchain/` at the repository root (mounted at `/Volumes/rjtools`; see
+`tools/setup-toolchain.sh`), because samdisk is
 ExFAT and cannot hold the NDK's symlinks. The Android platform 35 and build-tools 35.0.0
 already installed on the Mac are used read-only.
 

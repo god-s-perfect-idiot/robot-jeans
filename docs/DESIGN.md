@@ -58,10 +58,10 @@ Descriptions are the projects' own or search summaries. None was run or checked.
 
 Each one can fail, and a failure changes the plan.
 
-1. **CPU speed.** An Android app runs a small ARM32 benchmark through the translator. Compare with published Lumia-class results. **Done:** about 3.5x slower than native on a Galaxy S24; see [../m1/README.md](../m1/README.md).
-2. **Unpack.** A desktop tool turns an FFU into a file tree and lists every system call stub in `ntdll.dll` and the win32k user libraries. This sizes the work. **Done:** 433 NT and 245 win32k calls; see [../m2/README.md](../m2/README.md).
-3. **First process.** A small native program runs to exit on Android, on the image's `ntdll.dll`. **Done:** see [../m3/README.md](../m3/README.md).
-4. **Session start.** `smss.exe` starts `csrss.exe`.
+1. **CPU speed.** An Android app runs a small ARM32 benchmark through the translator. Compare with published Lumia-class results. **Done:** about 3.5x slower than native on a Galaxy S24; see [the results](../testing/m1-cpu-benchmark/README.md).
+2. **Unpack.** A desktop tool turns an FFU into a file tree and lists every system call stub in `ntdll.dll` and the win32k user libraries. This sizes the work. **Done:** 433 NT and 245 win32k calls; see [the notes](../testing/m2-unpack/README.md).
+3. **First process.** A small native program runs to exit on Android, on the image's `ntdll.dll`. **Done:** see [the notes](../testing/m3-first-process/README.md).
+4. **Session start.** `smss.exe` starts `csrss.exe`. **Done:** see [the notes](../testing/m4-session-start/README.md).
 5. **First pixel.** A Windows component draws to the Android screen.
 6. **Start screen.**
 

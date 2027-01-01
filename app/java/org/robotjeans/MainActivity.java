@@ -1,0 +1,65 @@
+package org.robotjeans;
+
+import android.app.Activity;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+public final class MainActivity extends Activity {
+    static {
+        System.loadLibrary("robotjeans");
+    }
+
+    private TextView output;
+
+    private native void run(String volume, String program, String overlay);
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        output = new TextView(this);
+        output.setTypeface(Typeface.MONOSPACE);
+        output.setTextSize(11);
+        output.setPadding(24, 96, 24, 24);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(output);
+        setContentView(scroll);
+
+        // Microsoft's files are never in the APK. The user's own image is copied to this
+        // directory. Our test program ships as an asset: "--es program hello.exe" runs it.
+        File volume = new File(getExternalFilesDir(null), "volume");
+        String asked = getIntent().getStringExtra("program");
+        String program = asked != null ? asked : "smss.exe";
+        String overlay = null;
+        if (program.equals("hello.exe")) {
+            File test = new File(getFilesDir(), program);
+            try (InputStream in = getAssets().open(program);
+                 FileOutputStream out = new FileOutputStream(test)) {
+                in.transferTo(out);
+            } catch (IOException e) {
+                append("cannot unpack " + program + ": " + e);
+                return;
+            }
+            overlay = test.getPath();
+        }
+        if (!volume.isDirectory()) {
+            append("Copy your image's Windows directory to " + volume);
+            return;
+        }
+        final String extra = overlay;
+        new Thread(() -> run(volume.getPath(), program, extra), "guest").start();
+    }
+
+    /** Also called from native code. */
+    public void append(String line) {
+        runOnUiThread(() -> output.append(line + "\n"));
+    }
+}

@@ -1,7 +1,11 @@
-tools/
-m1/out/
+# The user's own firmware. Microsoft's files never go into the repository.
+firmware/
+*.ffu
+# Downloaded toolchain (see tools/setup-toolchain.sh) and build output
+.toolchain/
+out/
+*.apk
+__pycache__/
+# macOS
 ._*
 .DS_Store
-firmware/
-**/out/
-__pycache__/

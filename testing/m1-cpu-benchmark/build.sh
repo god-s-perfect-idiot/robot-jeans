@@ -4,9 +4,9 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(dirname "$HERE")
+ROOT=$(cd "$HERE/../.." && pwd)
 T=/Volumes/rjtools
-[ -d "$T" ] || hdiutil attach "$ROOT/tools/tools.sparseimage" >/dev/null
+[ -d "$T" ] || hdiutil attach "$ROOT/.toolchain/tools.sparseimage" >/dev/null
 export TMPDIR=$T/tmp
 
 NDK=$T/android-ndk-r27d
@@ -15,7 +15,7 @@ CMAKE=$T/cmake/bin/cmake
 SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}   # existing install, read only
 BT=$SDK/build-tools/35.0.0
 PLATFORM=$SDK/platforms/android-35/android.jar
-OUT=$T/build
+OUT=$T/build-m1-cpu
 mkdir -p "$OUT" "$HERE/out"
 
 COMMON=(-G Ninja -DCMAKE_MAKE_PROGRAM="$T/cmake/bin/ninja" -DCMAKE_BUILD_TYPE=Release

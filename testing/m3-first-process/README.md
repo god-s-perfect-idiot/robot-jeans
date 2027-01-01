@@ -12,21 +12,15 @@ runs to exit inside an Android app.
 
     [guest] Hello from Windows on ARM32: heap sum 60300, new memory reads 60300
 
-The program (`guest/hello.c`) is ours. It imports only `ntdll.dll` and uses the Windows heap,
+The program (`testing/programs/hello.c`) is ours. It imports only `ntdll.dll` and uses the Windows heap,
 string formatting and virtual memory. The loader initialisation that runs before it is
 Microsoft's code, unchanged.
 
 ## Build and run
 
-    ./build.sh host     # Mac command-line runner and hello.exe, in /Volumes/rjtools/build-m3
-    ./build.sh apk      # out/robotjeans-m3.apk
-    /Volumes/rjtools/build-m3/host/rjrun --trace <image>/Windows/system32 <build>/hello.exe
-
-The app holds no Microsoft files. Copy `ntdll.dll`, `c_1252.nls`, `c_437.nls` and `l_intl.nls`
-(lower-case names) from your own image to `/sdcard/Android/data/org.robotjeans.m3/files/`.
-
-`tools/dis.py` disassembles a DLL at a given address; the NDK's disassembler misreads code around
-export symbols.
+The kernel has since moved to `kernel/` and the app to `app/`. The test program is
+[`../programs/hello.c`](../programs/hello.c); [the milestone 4 notes](../m4-session-start/README.md)
+show how to run it on the current kernel.
 
 ## What the kernel had to provide before the first instruction
 
