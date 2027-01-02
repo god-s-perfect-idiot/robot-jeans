@@ -329,7 +329,8 @@ void RegisterWindowCalls(HandlerTable& handlers) {
     };
     // Not a Windows call: our graphics driver's (testing/programs/rjumd.c) way to the host GPU.
     // (operation, target, ...): 1 creates a target of a width and height, 2 clears it to the four
-    // floats pointed at, 3 shows it, 4 draws clip-space x,y pairs in the colour pointed at.
+    // floats pointed at, 3 shows it, 4 draws clip-space x,y pairs in the colour pointed at,
+    // 5 writes a 720x1280 frame of packed pixels.
     handlers["RjGraphics"] = [](const Call& c) -> uint32_t {
         Graphics* gpu = c.kernel.options.graphics.get();
         if (!gpu) return kNotSupported;
@@ -353,6 +354,11 @@ void RegisterWindowCalls(HandlerTable& handlers) {
             if (!c.Memory().Read(c.Arg(2), xy, count * 2 * sizeof(float))) return kAccessViolation;
             if (!c.Memory().Read(c.Arg(4), colour, sizeof colour)) return kAccessViolation;
             gpu->Draw(target, xy, count, colour);
+            c.kernel.cleared_target = target;
+        } else if (operation == 5) {
+            std::vector<uint32_t> pixels(720 * 1280);
+            if (!c.Memory().Read(c.Arg(2), pixels.data(), pixels.size() * 4)) return kAccessViolation;
+            gpu->Write(target, pixels.data());
             c.kernel.cleared_target = target;
         } else {
             return kInvalidParameter;

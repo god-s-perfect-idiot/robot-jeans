@@ -5,10 +5,27 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include <jni.h>
 
 #include "report.h"
+
+// The activity can replace the SurfaceView while the guest is still drawing. The guest thread
+// always shows to the window that is on screen now.
+static std::mutex window_mutex;
+static ANativeWindow* live_window;
+
+static ANativeWindow* CurrentWindow(ANativeWindow* fallback) {
+    std::lock_guard<std::mutex> lock(window_mutex);
+    return live_window ? live_window : fallback;
+}
+
+static void ReplaceWindow(ANativeWindow* window) {
+    std::lock_guard<std::mutex> lock(window_mutex);
+    if (live_window && live_window != window) ANativeWindow_release(live_window);
+    live_window = window;
+}
 
 // Copies one frame to the window, which wants red in the low byte. Posting waits for the display.
 static void Show(ANativeWindow* window, const uint32_t* pixels, uint32_t width, uint32_t height) {
@@ -40,22 +57,35 @@ struct Gles : rj::Graphics {
         eglTerminate(display);
     }
 
+    bool Bind(ANativeWindow* next) {
+        if (!next) return false;
+        if (display != EGL_NO_DISPLAY && surface != EGL_NO_SURFACE) {
+            eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+            eglDestroySurface(display, surface);
+            surface = EGL_NO_SURFACE;
+        }
+        window = next;
+        surface = eglCreateWindowSurface(display, config, window, nullptr);
+        return surface != EGL_NO_SURFACE && context != EGL_NO_CONTEXT &&
+               eglMakeCurrent(display, surface, surface, context);
+    }
+
     bool Start() {
-        if (display != EGL_NO_DISPLAY) return context != EGL_NO_CONTEXT;
+        if (display != EGL_NO_DISPLAY) {
+            ANativeWindow* next = CurrentWindow(window);
+            if (next != window || surface == EGL_NO_SURFACE) return Bind(next);
+            return context != EGL_NO_CONTEXT;
+        }
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         const EGLint wanted[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
                                  EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
         const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-        EGLConfig config;
         EGLint count = 0;
         if (!eglInitialize(display, nullptr, nullptr) || !eglChooseConfig(display, wanted, &config, 1, &count) ||
             !count)
             return false;
-        surface = eglCreateWindowSurface(display, config, window, nullptr);
         context = eglCreateContext(display, config, EGL_NO_CONTEXT, version);
-        if (surface == EGL_NO_SURFACE || context == EGL_NO_CONTEXT ||
-            !eglMakeCurrent(display, surface, surface, context))
-            return false;
+        if (context == EGL_NO_CONTEXT || !Bind(CurrentWindow(window))) return false;
         __android_log_print(ANDROID_LOG_INFO, "RobotJeans", "GPU: %s, %s", glGetString(GL_RENDERER),
                             glGetString(GL_VERSION));
         return true;
@@ -124,7 +154,25 @@ struct Gles : rj::Graphics {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, upload.data());
     }
 
+    void Write(uint32_t id, const uint32_t* pixels) override {
+        auto found = targets.find(id);
+        if (found == targets.end() || !pixels) return;
+        Target& t = found->second;
+        t.pixels.assign(pixels, pixels + t.pixels.size());
+        std::vector<uint8_t> upload(t.pixels.size() * 4);
+        for (size_t i = 0; i < t.pixels.size(); i++) {
+            const uint32_t p = t.pixels[i];
+            upload[i * 4] = uint8_t(p >> 16);
+            upload[i * 4 + 1] = uint8_t(p >> 8);
+            upload[i * 4 + 2] = uint8_t(p);
+            upload[i * 4 + 3] = uint8_t(p >> 24);
+        }
+        glBindTexture(GL_TEXTURE_2D, t.texture);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, upload.data());
+    }
+
     void Show(uint32_t id) override {
+        if (!Start()) return;
         const auto found = targets.find(id);
         if (found == targets.end()) return;
         const Target& t = found->second;
@@ -135,7 +183,7 @@ struct Gles : rj::Graphics {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         // Windows counts rows from the top, OpenGL from the bottom.
         glBlitFramebuffer(0, 0, t.width, t.height, 0, height, width, 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        eglSwapBuffers(display, surface);
+        if (!eglSwapBuffers(display, surface)) Bind(CurrentWindow(window));
     }
 
     struct Target {
@@ -147,6 +195,7 @@ struct Gles : rj::Graphics {
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLSurface surface = EGL_NO_SURFACE;
     EGLContext context = EGL_NO_CONTEXT;
+    EGLConfig config{};
     std::map<uint32_t, Target> targets;
 };
 
@@ -177,10 +226,12 @@ Java_org_robotjeans_MainActivity_run(JNIEnv* env, jobject activity, jstring root
     }
     options.then = utf(then);
     ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    if (window) ReplaceWindow(window);
     if (window) options.graphics = std::make_shared<Gles>(window);
     if (window)
-        options.present = [window](const uint32_t* pixels, uint32_t width, uint32_t height) {
-            Show(window, pixels, width, height);
+        options.present = [](const uint32_t* pixels, uint32_t width, uint32_t height) {
+            ANativeWindow* current = CurrentWindow(nullptr);
+            if (current) Show(current, pixels, width, height);
         };
     rj::RunAndReport(options, [&](const std::string& line) {
         __android_log_print(ANDROID_LOG_INFO, "RobotJeans", "%s", line.c_str());
@@ -189,5 +240,10 @@ Java_org_robotjeans_MainActivity_run(JNIEnv* env, jobject activity, jstring root
         env->DeleteLocalRef(js);
     });
     options.graphics.reset();  // before the window it draws to
-    if (window) ANativeWindow_release(window);
+    ReplaceWindow(nullptr);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_robotjeans_MainActivity_setSurface(JNIEnv* env, jobject, jobject surface) {
+    ReplaceWindow(surface ? ANativeWindow_fromSurface(env, surface) : nullptr);
 }

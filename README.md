@@ -10,7 +10,7 @@ gets there. The design choice so far is not to do that (see [How it works](#how-
 > **Status (2027-01-02):** four of six milestones are done. Microsoft's unchanged `smss.exe` starts
 > `csrss.exe` on our kernel, inside an Android app, and the boot goes on to `services.exe`,
 > `lsass.exe` and several service hosts. Test programs of ours draw to the screen, including a
-> Direct3D triangle drawn with shaders on the phone; Windows itself does not yet. Read [Status](#status) before judging the project.
+> Direct3D triangle that samples a texture, loops in the pixel shader, blends and depth-tests; Windows itself does not yet draw. Read [Status](#status) before judging the project.
 
 ---
 
@@ -57,7 +57,7 @@ gets there. The design choice so far is not to do that (see [How it works](#how-
 | 2 | Unpack the image and size the work | Done | 15,492 files extracted; 678 system calls catalogued. [Notes](testing/m2-unpack/README.md) |
 | 3 | First Windows process | Done | A native test program runs to exit on the real `ntdll.dll`. [Notes](testing/m3-first-process/README.md) |
 | 4 | Session start: `smss.exe` starts `csrss.exe` | Done | Also on the S24, and on into `services.exe`, `lsass.exe` and the service hosts. [Notes](testing/m4-session-start/README.md) |
-| 5 | First pixel: a Windows component draws to the Android screen | Partly | Programs of ours draw, including a Direct3D triangle with shaders on the phone; no Windows component draws yet. [Notes](testing/m5-first-pixel/README.md) |
+| 5 | First pixel: a Windows component draws to the Android screen | Partly | Programs of ours draw, including a depth-tested Direct3D triangle whose pixel shader loops, on the Mac; no Windows component draws yet. [Notes](testing/m5-first-pixel/README.md) |
 | 6 | Start screen | Not started | |
 
 Milestones 5 and 6 are much larger than the ones before them. No schedule is given.
@@ -198,7 +198,8 @@ What the current code fakes or lacks is listed in
 largest gaps: a partial window system (`win32k`), graphics limited to a Direct3D clear, no security
 checks, a read-only `C:` drive,
 and no exception delivery to guest code. Graphics can clear a swap-chain target and draw a
-triangle with simple shader model 4 programs. Most shader instructions are not run yet.
+depth-tested triangle that samples a texture with shader model 4 programs, including a
+loop in the pixel shader. Most shader instructions are not done yet.
 
 Open questions:
 

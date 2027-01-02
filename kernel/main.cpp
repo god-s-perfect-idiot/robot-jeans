@@ -56,6 +56,11 @@ struct SoftwareGraphics : rj::Graphics {
             }
         }
     }
+    void Write(uint32_t id, const uint32_t* pixels) override {
+        auto found = targets.find(id);
+        if (found == targets.end() || !pixels) return;
+        found->second.pixels.assign(pixels, pixels + found->second.pixels.size());
+    }
     void Show(uint32_t id) override {
         const Target& t = targets[id];
         if (!t.pixels.empty() && show) show(t.pixels.data(), t.width, t.height);

@@ -735,7 +735,7 @@ void Kernel::SystemCall(Process& p, Thread& t) {
 }
 
 void Kernel::Schedule() {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(300);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(600);
     int64_t idle_since = 0;
     while (stop_.empty()) {
         bool ran = false, alive = false;
@@ -762,7 +762,7 @@ void Kernel::Schedule() {
             }
         }
         if (!alive) return Stop("every thread has ended");
-        if (std::chrono::steady_clock::now() > deadline) return Stop("ran for 300 seconds");
+        if (std::chrono::steady_clock::now() > deadline) return Stop("ran for 600 seconds");
         if (ran) {
             idle_since = 0;
             continue;

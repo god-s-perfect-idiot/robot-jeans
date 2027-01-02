@@ -294,6 +294,8 @@ struct Graphics {
     virtual void Clear(uint32_t target, const float rgba[4]) = 0;
     // Clip-space x,y pairs. The triangle is filled in the given colour.
     virtual void Draw(uint32_t target, const float* xy, uint32_t vertices, const float rgba[4]) = 0;
+    // A full frame of packed pixels, red in bits 16-23, as the software target stores them.
+    virtual void Write(uint32_t target, const uint32_t* pixels) = 0;
     virtual void Show(uint32_t target) = 0;
 };
 

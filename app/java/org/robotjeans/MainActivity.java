@@ -27,6 +27,8 @@ public final class MainActivity extends Activity {
     private native void run(String volume, String program, String overlay, String then,
             Surface surface);
 
+    private native void setSurface(Surface surface);
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -96,6 +98,8 @@ public final class MainActivity extends Activity {
                 if (!started) {
                     started = true;
                     start(volume, program, overlay, then, holder.getSurface());
+                } else {
+                    setSurface(holder.getSurface());
                 }
             }
 
