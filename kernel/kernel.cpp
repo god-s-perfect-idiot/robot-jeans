@@ -448,6 +448,7 @@ void Kernel::BuildNamespace() {
     device(u"\\Device\\CNG");
     Insert(u"\\Device\\DeviceApi", std::make_shared<Directory>(), nullptr);
     device(u"\\Device\\DeviceApi\\CMApi");  // the device manager's query interface
+    device(u"\\Device\\DeviceApi\\CMNotify");  // and its notices of devices coming and going
     Insert(u"\\SeRmCommandPort", MakeKernelPort(), nullptr);  // security monitor
     Insert(u"\\PowerPort", MakeKernelPort(), nullptr);        // power manager
     link(u"\\SystemRoot", u"\\Device\\HarddiskVolume1\\Windows");
@@ -482,6 +483,16 @@ void Kernel::LoadSystem() {
         if (host.empty() || !LoadHive(*Contents(host), *key))
             log("warning: could not load hive " + Narrow(hive.file));
         file_cache_.erase(host);
+    }
+    // Logging a service account on does not work yet, and nothing here checks security, so a service
+    // with an account of its own (".\\name") runs as the system like everything else.
+    if (RegKey* services = FindKey(u"\\Registry\\Machine\\SYSTEM\\ControlSet001\\Services", false)) {
+        const char16_t system_account[] = u"LocalSystem";
+        const auto* bytes = reinterpret_cast<const uint8_t*>(system_account);
+        for (auto& [name, service] : services->children)
+            if (Value* account = service->Find(u"ObjectName"))
+                if (account->data.size() > 4 && account->data[0] == '.' && account->data[2] == '\\')
+                    account->data.assign(bytes, bytes + sizeof system_account);
     }
     // The HARDWARE hive exists only in memory: the real kernel builds it at every boot.
     RegKey* processor = &registry;

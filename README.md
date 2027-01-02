@@ -196,7 +196,7 @@ Each milestone can fail, and a failure changes the plan.
 What the current code fakes or lacks is listed in
 [the milestone 4 notes](testing/m4-session-start/README.md#shortcuts-that-will-need-replacing). The
 largest gaps: a partial window system (`win32k`), graphics limited to a Direct3D clear, no security
-checks, a read-only `C:` drive,
+checks, a read-only `C:` drive (the next blocker),
 and no exception delivery to guest code. Graphics can clear a swap-chain target and draw a
 depth-tested triangle that samples a texture with shader model 4 programs, including a
 loop in the pixel shader. Most shader instructions are not done yet.

@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -395,6 +396,7 @@ public:
     uint32_t next_sync = 1;
     std::map<uint32_t, uint32_t> sync_objects;  // local or shared handle -> shared handle
     std::map<std::u16string, uint16_t> atoms;  // sys_object.cpp
+    std::set<std::u16string> pipes;            // named pipes servers have made, by folded path
     std::vector<uint32_t> frame;
     uint32_t frames = 0;
     int64_t first_frame = 0, last_frame = 0, showing = 0;  // 100 ns units

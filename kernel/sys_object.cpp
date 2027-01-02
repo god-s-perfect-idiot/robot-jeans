@@ -403,6 +403,8 @@ void RegisterObjectCalls(HandlerTable& t) {
         });
     };
     // The pair behind SRW locks and condition variables: wait until another thread names you.
+    // Ends an alertable wait early. None of our waits end that way yet, so there is nothing to do.
+    t["NtAlertThread"] = [](Call&) -> uint32_t { return kSuccess; };
     t["NtAlertThreadByThreadId"] = [](Call& c) -> uint32_t {
         for (const auto& thread : c.process.threads)
             if (thread->id == c.Arg(0)) {

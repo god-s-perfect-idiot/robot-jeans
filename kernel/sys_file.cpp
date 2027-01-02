@@ -45,7 +45,15 @@ std::shared_ptr<FileObject> Find(Call& c, const std::u16string& path, uint32_t* 
 uint32_t OpenCommon(Call& c, uint32_t handle_out, uint32_t attributes, uint32_t block,
                     uint32_t disposition) {
     uint32_t status;
-    const auto file = Find(c, c.Path(attributes), &status);
+    const std::u16string path = c.Path(attributes);
+    // A named pipe nobody has made does not exist. The bare device still opens.
+    std::u16string rest;
+    const auto device = std::dynamic_pointer_cast<FileObject>(c.kernel.Lookup(path, &rest));
+    if (device && device->name == u"\\Device\\NamedPipe" && rest.size() > 1) {
+        if (disposition != 1 /* open */) c.kernel.pipes.insert(Fold(rest));  // a directory of pipes
+        else if (!c.kernel.pipes.count(Fold(rest))) return Done(c, block, kNameNotFound, 0);
+    }
+    const auto file = Find(c, path, &status);
     if (!file) {
         // The volume cannot be written yet.
         return Done(c, block, disposition == 1 /* open */ ? status : kAccessDenied, 0);
@@ -461,11 +469,28 @@ void RegisterFileCalls(HandlerTable& t) {
         // 0x398000 registers the security authority with the crypto driver.
         const uint32_t request = c.Arg(5) == 0x390402 ? c.Memory().Get<uint32_t>(c.Arg(6) + 4) : 0;
         if (request == 0x20000) return ResolveProvider(c);
+        // Registers for notices of devices arriving and leaving. None ever do.
+        if (file && file->name == u"\\Device\\DeviceApi\\CMNotify" && c.Arg(5) == 0x470800) {
+            const std::vector<uint8_t> zero(std::min(c.Arg(9), 4096u));
+            c.Memory().Write(c.Arg(8), zero.data(), zero.size());
+            return Done(c, c.Arg(4), kSuccess, zero.size());
+        }
+        // The device manager's list of interfaces: {size, status, bytes, pad, names}. There are no
+        // devices, so the list is the one null character that ends it.
+        if (file && file->name == u"\\Device\\DeviceApi\\CMApi" && c.Arg(5) == 0x470807 && c.Arg(9) >= 16) {
+            std::vector<uint8_t> reply(std::min(c.Arg(9), 4096u));
+            const uint32_t header[3] = {16, kSuccess, 2};
+            std::memcpy(reply.data(), header, sizeof header);
+            c.Memory().Write(c.Arg(8), reply.data(), reply.size());
+            return Done(c, c.Arg(4), kSuccess, reply.size());
+        }
         if (request == 0x10500 || c.Arg(5) == 0x398000) {
             const std::vector<uint8_t> zero(std::min(c.Arg(9), 64u));
             c.Memory().Write(c.Arg(8), zero.data(), zero.size());
             return Done(c, c.Arg(4), kSuccess, zero.size());
         }
+        c.kernel.log(Format("  (device control %x on %s not provided)", c.Arg(5),
+                            file ? Narrow(file->name).c_str() : "?"));
         return Done(c, c.Arg(4), kNotSupported, 0);
     };
     // A server's named pipe can be created and listened on; no client can connect yet, so the
@@ -474,6 +499,8 @@ void RegisterFileCalls(HandlerTable& t) {
         auto pipe = std::make_shared<FileObject>();
         pipe->pipe = true;
         pipe->name = c.Path(c.Arg(2));
+        std::u16string rest;
+        if (c.kernel.Lookup(pipe->name, &rest) && rest.size() > 1) c.kernel.pipes.insert(Fold(rest));
         if (!c.Return(c.Arg(0), pipe)) return kAccessViolation;
         return Done(c, c.Arg(3), kSuccess, 2 /* created */);
     };

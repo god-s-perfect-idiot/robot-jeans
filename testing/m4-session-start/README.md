@@ -1,8 +1,8 @@
 # Milestone 4: session start
 
-Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel. Work has since carried the
-same boot further: on the Mac it now makes about 76,000 system calls (160 different) and starts
-service processes. A Galaxy S24 gets to the same point, in about 28 seconds.
+Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel. The same boot goes on to
+start the service processes: about 127,000 system calls on the Mac, and about 125,700 on a Galaxy
+S24.
 
 ## How far the boot gets
 
@@ -11,24 +11,29 @@ service processes. A Galaxy S24 gets to the same point, in about 28 seconds.
 | `smss.exe` (master) | Running |
 | `BootPrep.exe` | Exits with an error. It writes to the data partition, which we do not support |
 | `smss.exe` (session 0) | Does its job and exits cleanly |
-| `csrss.exe`, `wininit.exe`, `lsass.exe` | Running |
-| `services.exe` | Running and starting services |
-| `svchost.exe` (`DcomLaunch`, `RPCSS`) | Running, with several services each |
-| `svchost.exe` (most other groups) | Exit with an error while COM sets up its security |
-| `OEMServiceHost.exe` | Running |
-| `nvupdater.exe`, `InBoxPowerWDSvc.exe` | Abort themselves |
+| `csrss.exe`, `wininit.exe`, `services.exe`, `lsass.exe` | Running |
+| `svchost.exe` | Most groups start; each keeps running or exits cleanly |
+| `svchost.exe -k WPNoNetwork` | Crashes: its power notification service cannot create a folder on the read-only volume, is unloaded, and is then called |
+| `nvupdater.exe` | Aborts |
 
-Then every thread is waiting. **Blocked:** while setting up COM security, `combase.dll` asks the
-kernel for a policy value (`NtQuerySystemInformation` class 134) over an encrypted exchange that is
-part of Windows' software protection. Each request differs, so no fixed reply works. We do not
-implement it, and the other service hosts give up.
+Then every thread is waiting.
 
-No screen output yet. We tried going around the blocked services by starting the phone's
-compositor, `MobileUI.exe`, ourselves once the boot has settled (`rjrun --then MobileUI.exe`, or
-`--es then MobileUI.exe` on the phone). It connects to the window system, is told the screen is
-720x1280, starts its drawing engine (`dwmcore.dll`) and creates a composition connection and
-channel. It then sets up COM security itself, which makes the same encrypted policy query as the
-services, and exits. So this route is blocked at the same place.
+### The policy query
+
+While setting up COM security, `combase.dll` asks for a licence value through
+`NtQuerySystemInformation` class 134, in a form that differs every time. Service hosts used to give
+up here. We do not write replies to it. The image's own kernel, `NTOSKRNL.EXE`, has the routine
+that answers, so [`kernel/ntoskrnl.cpp`](../../kernel/ntoskrnl.cpp) loads that file into a private
+address space and calls it, after handing it the image's `ProductPolicy` registry value as Windows
+does at start-up. The few kernel services the routine needs (memory, sections, a counter) are
+ours. Some requests come back as `c000a283`; that is the routine's own answer.
+
+## The screen
+
+No Windows component has drawn yet. The phone's compositor, `MobileUI.exe`, started once the boot
+has settled (`rjrun --add rjumd.dll --then MobileUI.exe`), now gets into Microsoft's UI renderer,
+`UIXRender.dll`. It stops there when it connects to an RPC service of `powernotif.dll`, which is
+not listening because of the crash above. A writable `C:\Data` is the next thing needed.
 
 ## Debugging
 
@@ -63,6 +68,7 @@ Copy the whole `Windows` directory: with only `system32` the RPC service crashes
   A token made by the security authority keeps its groups, and nothing else.
 - A fault or abort ends its process: there is no exception dispatch.
 - The C: volume is read only. The registry changes in memory and is not saved.
+- A service with an account of its own runs as the system: logging the account on fails.
 - Inherited handles: a child that asks gets all of its parent's handles.
 - ALPC covers connect, accept, send, receive, reply, late replies and a client's shared view. No
   handle passing or port-closed notices. The power manager's port accepts and says nothing. The security monitor's side of its handshake with `lsass.exe` is faked, and every command sent
@@ -70,7 +76,7 @@ Copy the whole `Windows` directory: with only `system32` the RPC service crashes
 - Asynchronous I/O, APCs and kernel-raised guest exceptions are missing.
 - Kernel drivers are not run; loading one just reports success.
 - The crypto driver answers only random numbers, change registration and "which provider".
-- Named pipes can be created by a server but nothing can connect. Mailslots and the console driver
+- Named pipes can be created by a server but not used. Mailslots and the console driver
   do not work.
 - Some calls only report success; see the lists in `sys_object.cpp` and `sys_process.cpp`.
 - Page protections are not enforced.
