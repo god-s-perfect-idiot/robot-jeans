@@ -80,18 +80,18 @@ frame keeps the first draw's pixels.
 
 | | Frames a second |
 |---|---|
-| Galaxy S24, `gpu.exe` looped textured triangles, frames shown | correct picture on screen; under 1 a second |
-| Galaxy S24, `draw.exe` | 60.3 (226.8 without the time spent showing frames) |
-| Apple silicon Mac, `gpu.exe` looped textured triangles, frames shown | 0.7; last frame orange with the near triangle in front of the far one |
+| Galaxy S24, `gpu.exe` looped textured triangles, frames shown | 0.6; last frame orange with the near triangle in front of the far one |
+| Galaxy S24, `draw.exe` | 59.0 (233.8 without the time spent showing frames) |
+| Apple silicon Mac, `gpu.exe` looped textured triangles, frames shown | 0.8; last frame orange with the near triangle in front of the far one |
 | Apple silicon Mac, `draw.exe` | 1,292 (1,537 without the time spent showing them) |
 
 The textured triangles are shaded by the guest processor, one pixel at a time, which is why
 they are slower than the earlier solid shader triangle. Two triangles in one frame are slower
-again, and the loop adds more work per pixel. The last frame is orange on the Mac. The near
-triangle keeps the red and cyan checker, mixed halfway with that orange, and the right half
-swaps red and blue. The larger far triangle is visible around it, with a smaller checker
-because the same texture covers more of the screen. If the loop did not run, the counter
-would stay 0 and the triangles would be black.
+again, and the loop adds more work per pixel. The last frame is orange on the Mac and on the
+phone. The near triangle keeps the red and cyan checker, mixed halfway with that orange, and
+the right half swaps red and blue. The larger far triangle is visible around it, with a smaller
+checker because the same texture covers more of the screen. If the loop did not run, the
+counter would stay 0 and the triangles would be black.
 
     rjrun --add gpu.exe --add rjumd.dll --then gpu.exe --screen frame.ppm <volume> smss.exe
     adb shell am start -n org.robotjeans/.MainActivity --es then gpu.exe

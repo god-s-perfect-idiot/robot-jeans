@@ -547,7 +547,7 @@ static int run_shader(const shader *s, float regs[3][16][4]) {
             }
             write_operand(s->tokens, dest, regs, value);
         } else if (running && (op == 0x1a || op == 0x1b || op == 0x2b || op == 0x3b || op == 0x43 ||
-                               op == 0x4a || op == 0x4b)) {
+                               op == 0x44 || op == 0x4b)) {
             /* frc, ftoi, itof, not, round_z, rsq, sqrt */
             u32 dest = i + 1, src0 = dest + operand_words(s->tokens, dest);
             float a[4], value[4];
