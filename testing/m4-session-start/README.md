@@ -18,9 +18,10 @@ service processes. A Galaxy S24 gets to the same point, in about 28 seconds.
 | `OEMServiceHost.exe` | Running |
 | `nvupdater.exe`, `InBoxPowerWDSvc.exe` | Abort themselves |
 
-Then every thread is waiting. **Next:** `combase.dll` asks the kernel for policy data
-(`NtQuerySystemInformation` class 134) and rejects our empty answer, which makes the other service
-hosts give up.
+Then every thread is waiting. **Blocked:** while setting up COM security, `combase.dll` asks the
+kernel for a policy value (`NtQuerySystemInformation` class 134) over an encrypted exchange that is
+part of Windows' software protection. Each request differs, so no fixed reply works. We do not
+implement it, and the other service hosts give up.
 
 No screen output yet. `win32k` (windows, drawing, input) has not been called at all.
 
