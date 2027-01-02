@@ -279,6 +279,7 @@ void RegisterRegistryCalls(HandlerTable&);
 void RegisterFileCalls(HandlerTable&);
 void RegisterProcessCalls(HandlerTable&);
 void RegisterPortCalls(HandlerTable&);
+void RegisterWindowCalls(HandlerTable&);
 Ref MakeKernelPort();
 int AnonymousFile();  // for memory shared between guest processes
 
@@ -287,6 +288,7 @@ int AnonymousFile();  // for memory shared between guest processes
 struct Options {
     std::string root;      // directory holding the image's C: volume
     std::string program;   // image path under C:, with backslashes
+    std::string then;      // a debugging aid: a program to start once the boot has settled
     std::string overlay;   // a host file to appear in system32, for our own test programs
     bool trace = false;
     // "process[:module[:value]]": single-step that process and log each return into the module
@@ -352,6 +354,7 @@ private:
     Dynarmic::HaltReason WatchedStep(Process& process);
     std::string watch_process_, watch_module_;
     std::optional<uint32_t> watch_value_;
+    bool then_started_ = false;
     std::map<uint32_t, bool> watch_inside_;  // by thread id
     void UpdateClock();
 

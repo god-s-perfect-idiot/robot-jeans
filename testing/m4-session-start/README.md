@@ -23,7 +23,12 @@ kernel for a policy value (`NtQuerySystemInformation` class 134) over an encrypt
 part of Windows' software protection. Each request differs, so no fixed reply works. We do not
 implement it, and the other service hosts give up.
 
-No screen output yet. `win32k` (windows, drawing, input) has not been called at all.
+No screen output yet. The way around the blocked services is to start the phone's compositor,
+`MobileUI.exe`, ourselves once the boot has settled (`rjrun --then MobileUI.exe`, or
+`--es then MobileUI.exe` on the phone). It is the first program to call `win32k`: it connects to the
+window system, is told the screen is 720x1280, and starts its drawing engine (`dwmcore.dll`), where
+it stops at the first composition call (`win32k` number 0x1021), which we do not have. Real boot
+starts it through services we cannot run yet.
 
 ## Debugging
 

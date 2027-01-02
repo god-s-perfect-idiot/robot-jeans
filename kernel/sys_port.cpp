@@ -608,6 +608,7 @@ void RegisterPortCalls(HandlerTable& t) {
     t["NtReplyWaitReceivePort"] = [](Call& c) { return ReplyWaitReceive(c, false); };
     t["NtReplyWaitReceivePortEx"] = [](Call& c) { return ReplyWaitReceive(c, true); };
     t["NtCreatePort"] = CreateLegacyPort;  // the older interface to the same object
+    t["NtCreateWaitablePort"] = CreateLegacyPort;  // waiting on the port itself is not supported
     t["NtAlpcSendWaitReceivePort"] = SendReceive;
     t["NtAlpcConnectPort"] = [](Call& c) { return Connect(c, false); };
     t["NtAlpcConnectPortEx"] = [](Call& c) { return Connect(c, true); };

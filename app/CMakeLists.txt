@@ -14,7 +14,7 @@ add_subdirectory(${DYNARMIC_DIR} dynarmic EXCLUDE_FROM_ALL)
 set(K ${CMAKE_CURRENT_SOURCE_DIR}/../kernel)
 add_library(kernel STATIC ${K}/memory.cpp ${K}/kernel.cpp ${K}/regf.cpp ${K}/sys_memory.cpp
             ${K}/sys_object.cpp ${K}/sys_registry.cpp ${K}/sys_file.cpp ${K}/sys_process.cpp
-            ${K}/sys_port.cpp)
+            ${K}/sys_port.cpp ${K}/sys_window.cpp)
 target_include_directories(kernel PUBLIC ${K})
 target_link_libraries(kernel PUBLIC dynarmic)
 

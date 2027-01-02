@@ -104,6 +104,7 @@ std::shared_ptr<Process> Kernel::CreateProcess(const std::u16string& image_path,
     space.Put<uint32_t>(kSharedData + 0x264, 1);  // product type: workstation
     space.Put<uint32_t>(kSharedData + 0x26C, 6);
     space.Put<uint32_t>(kSharedData + 0x270, 3);
+    space.Put<int64_t>(kSharedData + 0x300, 10000000);     // performance counter ticks per second
     space.Put<uint32_t>(kSharedData + 0x330, 0x5A17C0DE);  // pointer-obfuscation cookie
 
     uint32_t ntdll_base = 0, image_base = 0;

@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
 
     private TextView output;
 
-    private native void run(String volume, String program, String overlay);
+    private native void run(String volume, String program, String overlay, String then);
 
     @Override
     protected void onCreate(Bundle state) {
@@ -55,7 +55,9 @@ public final class MainActivity extends Activity {
             return;
         }
         final String extra = overlay;
-        new Thread(() -> run(volume.getPath(), program, extra), "guest").start();
+        // "--es then MobileUI.exe" starts a second program once the boot has settled.
+        final String then = getIntent().getStringExtra("then");
+        new Thread(() -> run(volume.getPath(), program, extra, then), "guest").start();
     }
 
     /** Also called from native code. */

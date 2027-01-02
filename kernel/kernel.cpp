@@ -239,6 +239,17 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     RegisterFileCalls(handlers_);
     RegisterProcessCalls(handlers_);
     RegisterPortCalls(handlers_);
+    RegisterWindowCalls(handlers_);
+    call_names_[0x1011] = "NtGdiOpenDCW";
+    call_names_[0x10c3] = "NtGdiInit";
+    call_names_[0x10c9] = "NtUserProcessConnect";
+    call_names_[0x10f1] = "NtUserSetProcessDpiAwareness";
+    call_names_[0x10cb] = "NtUserRegisterSessionProcess";
+    call_names_[0x10c8] = "NtUserRegisterSessionWorkerThread";
+    call_names_[0x10ce] = "NtUserSetNavigationServiceSid";
+    call_names_[0x10a9] = "NtGdiDdDDISetProcessSchedulingPriorityClass";
+    call_names_[0x10ef] = "NtUserRegisterSessionPort";
+    call_names_[0x1014] = "NtUserEnumDisplaySettings";
     root = std::make_shared<Directory>();
 }
 
@@ -632,7 +643,16 @@ void Kernel::Schedule() {
         }
         // Everything is waiting. Timeouts may still fire; after two seconds call it settled.
         if (!idle_since) idle_since = Uptime();
-        if (Uptime() - idle_since > 20000000) return Stop("all threads are waiting");
+        if (Uptime() - idle_since > 20000000) {
+            if (then_started_ || options.then.empty()) return Stop("all threads are waiting");
+            then_started_ = true;
+            uint32_t status = 0;
+            const auto extra = CreateProcess(u"\\SystemRoot\\System32\\" + Widen(options.then), 0, &status);
+            if (!extra) return Stop(Format("cannot start %s: %08x", options.then.c_str(), status));
+            InitParameters(*extra, u"");
+            CreateThread(*extra, EntryPoint(*extra), extra->peb, 0, false);
+            idle_since = 0;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
 }
