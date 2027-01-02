@@ -2,10 +2,40 @@
 // VOLUME_DIR holds the image's C: drive; PROGRAM is a name in its Windows\System32.
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "report.h"
+
+namespace {
+
+// No GPU here: targets are ordinary memory, so that what the driver asks for can be checked.
+struct SoftwareGraphics : rj::Graphics {
+    struct Target {
+        uint32_t width = 0, height = 0;
+        std::vector<uint32_t> pixels;
+    };
+    std::map<uint32_t, Target> targets;
+    std::function<void(const uint32_t*, uint32_t, uint32_t)> show;
+
+    bool Create(uint32_t id, uint32_t width, uint32_t height) override {
+        targets[id] = {width, height, std::vector<uint32_t>(size_t{width} * height)};
+        return true;
+    }
+    void Clear(uint32_t id, const float rgba[4]) override {
+        auto byte = [&](int i) { return uint32_t(std::clamp(rgba[i], 0.f, 1.f) * 255 + 0.5f); };
+        auto& pixels = targets[id].pixels;
+        std::fill(pixels.begin(), pixels.end(), byte(3) << 24 | byte(0) << 16 | byte(1) << 8 | byte(2));
+    }
+    void Show(uint32_t id) override {
+        const Target& t = targets[id];
+        if (!t.pixels.empty() && show) show(t.pixels.data(), t.width, t.height);
+    }
+};
+
+}  // namespace
 
 int main(int argc, char** argv) {
     rj::Options options;
@@ -36,6 +66,9 @@ int main(int argc, char** argv) {
         width = w;
         height = h;
     };
+    auto gpu = std::make_shared<SoftwareGraphics>();
+    gpu->show = options.present;
+    options.graphics = gpu;
     const bool ok = rj::RunAndReport(options, print);
     if (!shown.empty()) {
         if (std::FILE* file = std::fopen(screen.c_str(), "wb")) {

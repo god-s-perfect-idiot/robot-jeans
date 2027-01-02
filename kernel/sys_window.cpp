@@ -20,6 +20,14 @@ int64_t Now() {
 
 }  // namespace
 
+void Kernel::ShowFrame(const std::function<void()>& show) {
+    const int64_t before = Now();
+    show();
+    last_frame = Now();
+    if (!frames++) first_frame = last_frame;
+    else showing += last_frame - before;
+}
+
 void RegisterWindowCalls(HandlerTable& handlers) {
     // Connects a process to the window system. gdi32 then reads the table of drawing object
     // handles that the kernel shares with every process, at PEB+0x94. Ours starts empty: 65536
@@ -108,11 +116,9 @@ void RegisterWindowCalls(HandlerTable& handlers) {
         c.kernel.frame.resize(size_t{s.width} * s.height);
         if (!c.Memory().Read(s.memory, c.kernel.frame.data(), s.width * s.height * 4))
             return kAccessViolation;
-        const int64_t before = Now();
-        if (c.kernel.options.present) c.kernel.options.present(c.kernel.frame.data(), s.width, s.height);
-        c.kernel.last_frame = Now();
-        if (!c.kernel.frames++) c.kernel.first_frame = c.kernel.last_frame;
-        else c.kernel.showing += c.kernel.last_frame - before;
+        c.kernel.ShowFrame([&] {
+            if (c.kernel.options.present) c.kernel.options.present(c.kernel.frame.data(), s.width, s.height);
+        });
         return kSuccess;
     };
     handlers["NtUserDisplayConfigGetDeviceInfo"] = [](const Call& c) -> uint32_t {
@@ -149,6 +155,29 @@ void RegisterWindowCalls(HandlerTable& handlers) {
             std::memcpy(out.data() + 4, driver, sizeof driver);
         }
         return memory.Write(data, out.data(), out.size()) ? kSuccess : kAccessViolation;
+    };
+    // Not a Windows call: our graphics driver's (testing/programs/rjumd.c) way to the host GPU.
+    // (operation, target, ...): 1 creates a target of a width and height, 2 clears it to the four
+    // floats pointed at, 3 shows it.
+    handlers["RjGraphics"] = [](const Call& c) -> uint32_t {
+        Graphics* gpu = c.kernel.options.graphics.get();
+        if (!gpu) return kNotSupported;
+        const uint32_t operation = c.Arg(0), target = c.Arg(1);
+        if (operation == 1) {
+            const uint32_t width = c.Arg(2), height = c.Arg(3);
+            if (!width || !height || width > 4096 || height > 4096) return kInvalidParameter;
+            return gpu->Create(target, width, height) ? kSuccess : kNotSupported;
+        }
+        if (operation == 2) {
+            float rgba[4];
+            if (!c.Memory().Read(c.Arg(2), rgba, sizeof rgba)) return kAccessViolation;
+            gpu->Clear(target, rgba);
+        } else if (operation == 3) {
+            c.kernel.ShowFrame([&] { gpu->Show(target); });
+        } else {
+            return kInvalidParameter;
+        }
+        return kSuccess;
     };
     // Threads are scheduled in turn whatever they ask for.
     handlers["NtGdiDdDDISetProcessSchedulingPriorityClass"] = [](const Call&) -> uint32_t { return kSuccess; };

@@ -20,7 +20,7 @@ target_link_libraries(kernel PUBLIC dynarmic)
 
 if(ANDROID)
     add_library(robotjeans SHARED ${K}/jni.cpp)
-    target_link_libraries(robotjeans kernel log android)
+    target_link_libraries(robotjeans kernel log android EGL GLESv3)
     target_link_options(robotjeans PRIVATE -Wl,-z,max-page-size=16384)
 else()
     add_executable(rjrun ${K}/main.cpp)

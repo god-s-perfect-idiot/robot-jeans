@@ -285,7 +285,16 @@ int AnonymousFile();  // for memory shared between guest processes
 
 // ---- the kernel -----------------------------------------------------------------------------
 
+// The host's GPU, for our graphics driver. A target is a 2D image it can clear and show.
+struct Graphics {
+    virtual ~Graphics() = default;
+    virtual bool Create(uint32_t target, uint32_t width, uint32_t height) = 0;
+    virtual void Clear(uint32_t target, const float rgba[4]) = 0;
+    virtual void Show(uint32_t target) = 0;
+};
+
 struct Options {
+    std::shared_ptr<Graphics> graphics;
     std::string root;      // directory holding the image's C: volume
     std::string program;   // image path under C:, with backslashes
     std::string then;      // a debugging aid: a program to start once the boot has settled
@@ -367,6 +376,8 @@ public:
     std::vector<uint32_t> frame;
     uint32_t frames = 0;
     int64_t first_frame = 0, last_frame = 0, showing = 0;  // 100 ns units
+    // Runs the showing of one frame and keeps the figures about it.
+    void ShowFrame(const std::function<void()>& show);
 private:
     std::map<uint32_t, bool> watch_inside_;  // by thread id
     void UpdateClock();

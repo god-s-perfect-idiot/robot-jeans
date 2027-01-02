@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
             return;
         }
         final String extra = paths.toString();
-        if ("draw.exe".equals(then)) {
+        if ("draw.exe".equals(then) || "gpu.exe".equals(then)) {
             showScreen(volume.getPath(), program, extra, then);
         } else {
             start(volume.getPath(), program, extra, then, null);

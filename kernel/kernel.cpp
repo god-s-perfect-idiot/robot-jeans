@@ -240,6 +240,7 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     RegisterProcessCalls(handlers_);
     RegisterPortCalls(handlers_);
     RegisterWindowCalls(handlers_);
+    call_names_[0x1f00] = "RjGraphics";
     call_names_[0x1011] = "NtGdiOpenDCW";
     call_names_[0x1098] = "NtGdiDdDDIQueryAdapterInfo";
     call_names_[0x1087] = "NtGdiDdDDIOpenAdapterFromLuid";

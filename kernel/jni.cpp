@@ -1,5 +1,9 @@
 #include <android/log.h>
 #include <android/native_window_jni.h>
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#include <map>
+#include <memory>
 #include <jni.h>
 
 #include "report.h"
@@ -19,6 +23,90 @@ static void Show(ANativeWindow* window, const uint32_t* pixels, uint32_t width, 
     }
     ANativeWindow_unlockAndPost(window);
 }
+
+namespace {
+
+// The phone's GPU through OpenGL ES 3. A target is a texture with a framebuffer; showing one copies
+// it to the window. Everything runs on the guest's thread, where the context is made on first use.
+struct Gles : rj::Graphics {
+    explicit Gles(ANativeWindow* window) : window(window) {}
+    ~Gles() override {
+        if (display == EGL_NO_DISPLAY) return;
+        eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        eglDestroySurface(display, surface);
+        eglDestroyContext(display, context);
+        eglTerminate(display);
+    }
+
+    bool Start() {
+        if (display != EGL_NO_DISPLAY) return context != EGL_NO_CONTEXT;
+        display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        const EGLint wanted[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                                 EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
+        const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+        EGLConfig config;
+        EGLint count = 0;
+        if (!eglInitialize(display, nullptr, nullptr) || !eglChooseConfig(display, wanted, &config, 1, &count) ||
+            !count)
+            return false;
+        surface = eglCreateWindowSurface(display, config, window, nullptr);
+        context = eglCreateContext(display, config, EGL_NO_CONTEXT, version);
+        if (surface == EGL_NO_SURFACE || context == EGL_NO_CONTEXT ||
+            !eglMakeCurrent(display, surface, surface, context))
+            return false;
+        __android_log_print(ANDROID_LOG_INFO, "RobotJeans", "GPU: %s, %s", glGetString(GL_RENDERER),
+                            glGetString(GL_VERSION));
+        return true;
+    }
+
+    bool Create(uint32_t id, uint32_t width, uint32_t height) override {
+        if (!Start()) return false;
+        Target& t = targets[id];
+        t.width = width;
+        t.height = height;
+        glGenTextures(1, &t.texture);
+        glBindTexture(GL_TEXTURE_2D, t.texture);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
+        glGenFramebuffers(1, &t.framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, t.framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+
+    void Clear(uint32_t id, const float rgba[4]) override {
+        const auto found = targets.find(id);
+        if (found == targets.end()) return;
+        glBindFramebuffer(GL_FRAMEBUFFER, found->second.framebuffer);
+        glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    void Show(uint32_t id) override {
+        const auto found = targets.find(id);
+        if (found == targets.end()) return;
+        const Target& t = found->second;
+        EGLint width = 0, height = 0;
+        eglQuerySurface(display, surface, EGL_WIDTH, &width);
+        eglQuerySurface(display, surface, EGL_HEIGHT, &height);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, t.framebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        // Windows counts rows from the top, OpenGL from the bottom.
+        glBlitFramebuffer(0, 0, t.width, t.height, 0, height, width, 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        eglSwapBuffers(display, surface);
+    }
+
+    struct Target {
+        GLuint texture = 0, framebuffer = 0;
+        uint32_t width = 0, height = 0;
+    };
+    ANativeWindow* window;
+    EGLDisplay display = EGL_NO_DISPLAY;
+    EGLSurface surface = EGL_NO_SURFACE;
+    EGLContext context = EGL_NO_CONTEXT;
+    std::map<uint32_t, Target> targets;
+};
+
+}  // namespace
 
 // Runs one boot: the volume directory, the first program, optionally a file of ours to place in
 // its system32 and a second program to start, and where to show frames.
@@ -45,6 +133,7 @@ Java_org_robotjeans_MainActivity_run(JNIEnv* env, jobject activity, jstring root
     }
     options.then = utf(then);
     ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+    if (window) options.graphics = std::make_shared<Gles>(window);
     if (window)
         options.present = [window](const uint32_t* pixels, uint32_t width, uint32_t height) {
             Show(window, pixels, width, height);
@@ -55,5 +144,6 @@ Java_org_robotjeans_MainActivity_run(JNIEnv* env, jobject activity, jstring root
         env->CallVoidMethod(activity, append, js);
         env->DeleteLocalRef(js);
     });
+    options.graphics.reset();  // before the window it draws to
     if (window) ANativeWindow_release(window);
 }
