@@ -1,8 +1,8 @@
-/* A Windows (ARM32) program of our own that asks Direct3D 11 for a device and a swap chain, then
- * clears the back buffer in changing colours, ending on orange. The device is created first so
- * that MINUSER connects to the window system before a window is made. Phone DXGI creates a swap
- * chain from a CoreWindow: it asks that object for ICoreWindowInterop and reads the HWND.
- * Declarations follow the public Windows SDK (d3d11.h, dxgi.h, dxgi1_2.h, winuser.h). */
+/* A Windows (ARM32) program of our own that asks Direct3D 11 for a device and a swap chain, makes a
+ * buffer and a texture, then clears the back buffer and draws a white triangle, ending on orange.
+ * The device is created first so that MINUSER connects to the window system before a window is made.
+ * Phone DXGI creates a swap chain from a CoreWindow: it asks that object for ICoreWindowInterop and
+ * reads the HWND. Declarations follow the public Windows SDK (d3d11.h, dxgi.h, dxgi1_2.h, winuser.h). */
 typedef unsigned short wchar16;
 typedef unsigned int u32;
 typedef long result_t;
@@ -61,6 +61,17 @@ typedef result_t (*create_view)(void *, void *, const void *, void **);
 typedef void (*clear_view)(void *, void *, const float *);
 typedef result_t (*get_buffer)(void *, u32, const u32 *, void **);
 typedef result_t (*present)(void *, u32, u32);
+typedef result_t (*create_buffer)(void *, const u32 *, const void *, void **);
+typedef result_t (*create_texture2d)(void *, const u32 *, const void *, void **);
+typedef result_t (*map_resource)(void *, void *, u32, u32, u32, void *);
+typedef void (*unmap_resource)(void *, void *, u32);
+typedef void (*update_sub)(void *, void *, u32, const void *, const void *, u32, u32);
+typedef void (*draw)(void *, u32, u32);
+typedef result_t (*create_shader)(void *, const void *, u32, void *, void **);
+typedef void (*set_shader)(void *, void *, void *, u32);
+typedef void (*set_topology)(void *, u32);
+typedef void (*set_vertices)(void *, u32, u32, void *const *, const u32 *, const u32 *);
+typedef void (*set_targets)(void *, u32, void *const *, void *);
 
 enum { FRAMES = 300 };
 
@@ -190,12 +201,60 @@ void NtProcessStartup(void *peb) {
     say(L"CreateRenderTargetView returned %08x\n", (u32)made, 0);
     if (made < 0) NtTerminateProcess((void *)-1, 3);
 
+    void *vertices = 0;
+    const u32 vertex_bytes[4] = {0x11111111, 0x22222222, 0x33333333, 0x44444444};
+    const u32 initial[3] = {(u32)vertex_bytes, 0, 0};
+    const u32 buffer_description[6] = {16, 0 /* default */, 1 /* vertex buffer */, 0, 0, 0};
+    made = ((create_buffer)METHOD(device, 3))(device, buffer_description, initial, &vertices);
+    say(L"CreateBuffer returned %08x\n", (u32)made, 0);
+
+    void *dynamic_buffer = 0;
+    const u32 dynamic_description[6] = {24, 2 /* dynamic */, 1, 0x10000 /* write */, 0, 0};
+    made = ((create_buffer)METHOD(device, 3))(device, dynamic_description, 0, &dynamic_buffer);
+    say(L"CreateBuffer dynamic returned %08x\n", (u32)made, 0);
+    if (made >= 0 && dynamic_buffer) {
+        u32 mapped[3] = {0, 0, 0};
+        made = ((map_resource)METHOD(context, 14))(context, dynamic_buffer, 0, 4 /* write discard */, 0, mapped);
+        say(L"Map buffer returned %08x data %x\n", (u32)made, mapped[0]);
+        if (made >= 0 && mapped[0] > 0x10000) {
+            /* Clip-space triangle: top, lower left, lower right. */
+            const float corners[6] = {0.f, 0.55f, -0.55f, -0.45f, 0.55f, -0.45f};
+            for (int i = 0; i < 6; i++) ((float *)mapped[0])[i] = corners[i];
+        }
+        if (made >= 0) ((unmap_resource)METHOD(context, 15))(context, dynamic_buffer, 0);
+    }
+
+    void *shader_texture = 0, *dynamic_texture = 0;
+    /* Width, height, mips, array, format, sample count/quality, usage, bind, cpu, misc. */
+    const u32 shader_description[11] = {4, 4, 1, 1, 28 /* R8G8B8A8 */, 1, 0, 0, 8 /* shader resource */, 0, 0};
+    made = ((create_texture2d)METHOD(device, 5))(device, shader_description, 0, &shader_texture);
+    say(L"CreateTexture2D returned %08x\n", (u32)made, 0);
+    const u32 dynamic_texture_description[11] = {4, 4, 1, 1, 28, 1, 0, 2 /* dynamic */, 8, 0x10000, 0};
+    made = ((create_texture2d)METHOD(device, 5))(device, dynamic_texture_description, 0, &dynamic_texture);
+    say(L"CreateTexture2D dynamic returned %08x\n", (u32)made, 0);
+    if (made >= 0 && dynamic_texture) {
+        u32 mapped[3] = {0, 0, 0};
+        made = ((map_resource)METHOD(context, 14))(context, dynamic_texture, 0, 4 /* write discard */, 0, mapped);
+        say(L"Map texture returned %08x data %x\n", (u32)made, mapped[0]);
+        say(L"Map texture pitch %u\n", mapped[1], 0);
+        if (made >= 0) ((unmap_resource)METHOD(context, 15))(context, dynamic_texture, 0);
+    }
+
+    ((set_targets)METHOD(context, 33))(context, 1, &view, 0);
+    ((set_topology)METHOD(context, 24))(context, 4 /* triangle list */);
+    {
+        void *vb = dynamic_buffer ? dynamic_buffer : vertices;
+        u32 stride = 8, offset = 0;
+        ((set_vertices)METHOD(context, 18))(context, 0, 1, &vb, &stride, &offset);
+    }
+
     for (int frame = 0; frame < FRAMES; frame++) {
         /* From denim blue to orange. */
         const float t = (float)frame / (FRAMES - 1);
         const float color[4] = {0.08f + t * (232 / 255.f - 0.08f), 0.16f + t * (163 / 255.f - 0.16f),
                                 0.35f + t * (61 / 255.f - 0.35f), 1};
         ((clear_view)METHOD(context, 50))(context, view, color);
+        ((draw)METHOD(context, 13))(context, 3, 0);
         made = ((present)METHOD(swapchain, 8))(swapchain, 0, 0);
         if (made != 0) {
             say(L"Present returned %08x\n", (u32)made, 0);

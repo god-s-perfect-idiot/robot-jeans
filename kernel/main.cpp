@@ -29,6 +29,33 @@ struct SoftwareGraphics : rj::Graphics {
         auto& pixels = targets[id].pixels;
         std::fill(pixels.begin(), pixels.end(), byte(3) << 24 | byte(0) << 16 | byte(1) << 8 | byte(2));
     }
+    void Draw(uint32_t id, const float* xy, uint32_t vertices, const float rgba[4]) override {
+        auto found = targets.find(id);
+        if (found == targets.end() || vertices < 3) return;
+        Target& t = found->second;
+        auto byte = [&](int i) { return uint32_t(std::clamp(rgba[i], 0.f, 1.f) * 255 + 0.5f); };
+        const uint32_t colour = byte(3) << 24 | byte(0) << 16 | byte(1) << 8 | byte(2);
+        auto edge = [](float ax, float ay, float bx, float by, float cx, float cy) {
+            return (cx - ax) * (by - ay) - (cy - ay) * (bx - ax);
+        };
+        for (uint32_t v = 1; v + 1 < vertices; v++) {
+            float x0 = (xy[0] * 0.5f + 0.5f) * t.width, y0 = (0.5f - xy[1] * 0.5f) * t.height;
+            float x1 = (xy[v * 2] * 0.5f + 0.5f) * t.width, y1 = (0.5f - xy[v * 2 + 1] * 0.5f) * t.height;
+            float x2 = (xy[v * 2 + 2] * 0.5f + 0.5f) * t.width, y2 = (0.5f - xy[v * 2 + 3] * 0.5f) * t.height;
+            const float area = edge(x0, y0, x1, y1, x2, y2);
+            if (area == 0) continue;
+            for (uint32_t y = 0; y < t.height; y++) {
+                for (uint32_t x = 0; x < t.width; x++) {
+                    const float px = x + 0.5f, py = y + 0.5f;
+                    const float w0 = edge(x1, y1, x2, y2, px, py);
+                    const float w1 = edge(x2, y2, x0, y0, px, py);
+                    const float w2 = edge(x0, y0, x1, y1, px, py);
+                    if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0))
+                        t.pixels[size_t{y} * t.width + x] = colour;
+                }
+            }
+        }
+    }
     void Show(uint32_t id) override {
         const Target& t = targets[id];
         if (!t.pixels.empty() && show) show(t.pixels.data(), t.width, t.height);

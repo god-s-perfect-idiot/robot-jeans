@@ -329,7 +329,7 @@ void RegisterWindowCalls(HandlerTable& handlers) {
     };
     // Not a Windows call: our graphics driver's (testing/programs/rjumd.c) way to the host GPU.
     // (operation, target, ...): 1 creates a target of a width and height, 2 clears it to the four
-    // floats pointed at, 3 shows it.
+    // floats pointed at, 3 shows it, 4 draws clip-space x,y pairs in the colour pointed at.
     handlers["RjGraphics"] = [](const Call& c) -> uint32_t {
         Graphics* gpu = c.kernel.options.graphics.get();
         if (!gpu) return kNotSupported;
@@ -346,6 +346,14 @@ void RegisterWindowCalls(HandlerTable& handlers) {
             c.kernel.cleared_target = target;
         } else if (operation == 3) {
             c.kernel.ShowFrame([&] { gpu->Show(target); });
+        } else if (operation == 4) {
+            const uint32_t count = c.Arg(3);
+            float xy[16], colour[4];
+            if (count < 3 || count > 8) return kInvalidParameter;
+            if (!c.Memory().Read(c.Arg(2), xy, count * 2 * sizeof(float))) return kAccessViolation;
+            if (!c.Memory().Read(c.Arg(4), colour, sizeof colour)) return kAccessViolation;
+            gpu->Draw(target, xy, count, colour);
+            c.kernel.cleared_target = target;
         } else {
             return kInvalidParameter;
         }

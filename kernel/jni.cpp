@@ -2,8 +2,10 @@
 #include <android/native_window_jni.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#include <algorithm>
 #include <map>
 #include <memory>
+#include <vector>
 #include <jni.h>
 
 #include "report.h"
@@ -64,6 +66,7 @@ struct Gles : rj::Graphics {
         Target& t = targets[id];
         t.width = width;
         t.height = height;
+        t.pixels.assign(size_t{width} * height, 0);
         glGenTextures(1, &t.texture);
         glBindTexture(GL_TEXTURE_2D, t.texture);
         glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
@@ -79,6 +82,46 @@ struct Gles : rj::Graphics {
         glBindFramebuffer(GL_FRAMEBUFFER, found->second.framebuffer);
         glClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
         glClear(GL_COLOR_BUFFER_BIT);
+        auto byte = [&](int i) { return uint32_t(std::clamp(rgba[i], 0.f, 1.f) * 255 + 0.5f); };
+        std::fill(found->second.pixels.begin(), found->second.pixels.end(),
+                  byte(3) << 24 | byte(0) << 16 | byte(1) << 8 | byte(2));
+    }
+
+    void Draw(uint32_t id, const float* xy, uint32_t vertices, const float rgba[4]) override {
+        auto found = targets.find(id);
+        if (found == targets.end() || vertices < 3) return;
+        Target& t = found->second;
+        auto byte = [&](int i) { return uint32_t(std::clamp(rgba[i], 0.f, 1.f) * 255 + 0.5f); };
+        const uint32_t colour = byte(3) << 24 | byte(0) << 16 | byte(1) << 8 | byte(2);
+        auto edge = [](float ax, float ay, float bx, float by, float cx, float cy) {
+            return (cx - ax) * (by - ay) - (cy - ay) * (bx - ax);
+        };
+        for (uint32_t v = 1; v + 1 < vertices; v++) {
+            float x0 = (xy[0] * 0.5f + 0.5f) * t.width, y0 = (0.5f - xy[1] * 0.5f) * t.height;
+            float x1 = (xy[v * 2] * 0.5f + 0.5f) * t.width, y1 = (0.5f - xy[v * 2 + 1] * 0.5f) * t.height;
+            float x2 = (xy[v * 2 + 2] * 0.5f + 0.5f) * t.width, y2 = (0.5f - xy[v * 2 + 3] * 0.5f) * t.height;
+            if (edge(x0, y0, x1, y1, x2, y2) == 0) continue;
+            for (uint32_t y = 0; y < t.height; y++) {
+                for (uint32_t x = 0; x < t.width; x++) {
+                    const float px = x + 0.5f, py = y + 0.5f;
+                    const float w0 = edge(x1, y1, x2, y2, px, py);
+                    const float w1 = edge(x2, y2, x0, y0, px, py);
+                    const float w2 = edge(x0, y0, x1, y1, px, py);
+                    if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0))
+                        t.pixels[size_t{y} * t.width + x] = colour;
+                }
+            }
+        }
+        std::vector<uint8_t> upload(t.pixels.size() * 4);
+        for (size_t i = 0; i < t.pixels.size(); i++) {
+            const uint32_t p = t.pixels[i];
+            upload[i * 4] = uint8_t(p >> 16);
+            upload[i * 4 + 1] = uint8_t(p >> 8);
+            upload[i * 4 + 2] = uint8_t(p);
+            upload[i * 4 + 3] = uint8_t(p >> 24);
+        }
+        glBindTexture(GL_TEXTURE_2D, t.texture);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, upload.data());
     }
 
     void Show(uint32_t id) override {
@@ -98,6 +141,7 @@ struct Gles : rj::Graphics {
     struct Target {
         GLuint texture = 0, framebuffer = 0;
         uint32_t width = 0, height = 0;
+        std::vector<uint32_t> pixels;
     };
     ANativeWindow* window;
     EGLDisplay display = EGL_NO_DISPLAY;

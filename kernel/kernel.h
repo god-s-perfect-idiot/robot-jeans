@@ -292,6 +292,8 @@ struct Graphics {
     virtual ~Graphics() = default;
     virtual bool Create(uint32_t target, uint32_t width, uint32_t height) = 0;
     virtual void Clear(uint32_t target, const float rgba[4]) = 0;
+    // Clip-space x,y pairs. The triangle is filled in the given colour.
+    virtual void Draw(uint32_t target, const float* xy, uint32_t vertices, const float rgba[4]) = 0;
     virtual void Show(uint32_t target) = 0;
 };
 
