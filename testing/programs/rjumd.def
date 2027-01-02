@@ -1,5 +1,4 @@
 LIBRARY rjumd.dll
 EXPORTS
-OpenAdapter
 OpenAdapter10
 OpenAdapter10_2

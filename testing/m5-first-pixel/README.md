@@ -33,15 +33,17 @@ starting it again.
 
 [`gpu.exe`](../programs/gpu.c) asks the image's unchanged `D3D11.DLL` for a device. The runtime
 asks the kernel which display driver to load, and we name ours,
-[`rjumd.dll`](../programs/rjumd.c). It loads it and calls `OpenAdapter10_2` and `OpenAdapter10`,
-offering interface versions 11.x and 10.x. The driver only reports this and says it cannot, so
-`D3D11CreateDevice` fails (`0x887a0004`, unsupported).
+[`rjumd.dll`](../programs/rjumd.c). The driver refuses the 11.x interface, accepts the 10.0 one,
+and fills the device's function table with numbered stand-ins. **`D3D11CreateDevice` succeeds, at
+feature level 10.1.** While setting up, the runtime calls 17 of the stand-ins: device functions 4,
+27, 29, 33-35, 73, 74, 76, 77, 79, 80, 89, 90 and 95-97 (places in `D3D10DDI_DEVICEFUNCS`).
+
+Nothing is drawn: every function does nothing, and the phone's GPU is not used.
 
     rjrun --add gpu.exe --add rjumd.dll --then gpu.exe <volume> smss.exe
     adb shell am start -n org.robotjeans/.MainActivity --es then gpu.exe
 
-Next: the driver's adapter functions (versions and capabilities), then the device and its function
-table, then a clear and a present carried out by the phone's GPU.
+Next: resources, a render target and a clear, carried out by the phone's GPU and shown on screen.
 
 ## What is missing
 
