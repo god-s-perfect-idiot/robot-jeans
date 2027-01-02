@@ -1,8 +1,9 @@
 /* The start of our own Direct3D user-mode driver (ARM32). The image's D3D11.DLL loads it because
  * our kernel names it as the display driver. It offers the Direct3D 10.0 interface, which is the
  * smaller one and enough for feature level 10. It can make buffers and textures, map them, clear a
- * render target and draw a triangle from a vertex buffer. Every other drawing function only reports,
- * by its place in the table, that the runtime called it. The drawing itself is done by our kernel.
+ * render target, accept shader model 4 programs, and draw a triangle from a vertex buffer. Every
+ * other drawing function only reports, by its place in the table, that the runtime called it. The
+ * drawing itself is done by our kernel.
  * Declarations follow the public Windows Driver Kit (d3d10umddi.h, d3dumddi.h). */
 typedef unsigned short wchar16;
 typedef unsigned int u32;
@@ -86,6 +87,13 @@ typedef struct {
 typedef struct { resource *target; } target_view;
 typedef struct { void *data; u32 row_pitch, depth_pitch; } mapped;
 typedef struct { const void *memory; u32 pitch, slice_pitch; } initial_data;
+typedef struct {
+    u32 *tokens;
+    u32 count;
+} shader;
+typedef struct {
+    u32 offset, format, reg;
+} layout;
 
 /* D3D10DDIARG_CREATERESOURCE and D3D10DDI_MIPINFO, as far as they are read. */
 typedef struct { u32 width, height, depth, physical_width, physical_height, physical_depth; } mip_info;
@@ -100,6 +108,8 @@ static resource *unshown; /* the last screen-sized target cleared and not yet sh
 static resource *bound_target;
 static resource *bound_vertices;
 static u32 bound_stride, bound_offset;
+static shader *bound_vs, *bound_ps;
+static layout *bound_layout;
 
 static void copy_bytes(unsigned char *to, const unsigned char *from, u32 n) {
     for (u32 i = 0; i < n; i++) to[i] = from[i];
@@ -262,19 +272,187 @@ static void SetVertexBuffers(void *device, u32 start, u32 count, resource *const
     bound_offset = offsets ? offsets[0] : 0;
 }
 
+/* Shader model 4: opcode in bits 0-10, length in bits 24-30. Operands name a register file,
+ * a write mask or swizzle, and an immediate index. This runs mov, dcl and ret only. */
+enum { REG_TEMP = 0, REG_INPUT = 1, REG_OUTPUT = 2, REG_IMM = 4 };
+
+static u32 operand_words(const u32 *tokens, u32 at) {
+    u32 token = tokens[at], n = 1;
+    u32 comps = token & 3, type = (token >> 12) & 0xff, dims = (token >> 20) & 3;
+    if (token >> 31) n++;
+    if (type == REG_IMM) n += comps == 1 ? 1 : 4;
+    else n += dims;
+    return n;
+}
+
+static void read_operand(const u32 *tokens, u32 at, float regs[3][16][4], float out[4]) {
+    u32 token = tokens[at], comps = token & 3, mode = (token >> 2) & 3;
+    u32 type = (token >> 12) & 0xff, dims = (token >> 20) & 3;
+    u32 index_at = at + 1 + (token >> 31);
+    float raw[4] = {0, 0, 0, 0};
+    if (type == REG_IMM) {
+        u32 n = comps == 1 ? 1 : 4;
+        for (u32 i = 0; i < n; i++) raw[i] = ((const float *)tokens)[index_at + i];
+        if (n == 1) raw[1] = raw[2] = raw[3] = raw[0];
+    } else if (type <= REG_OUTPUT && dims) {
+        u32 reg = tokens[index_at];
+        if (reg < 16) copy_bytes((unsigned char *)raw, (const unsigned char *)regs[type][reg], 16);
+    }
+    if (comps == 2 && mode == 1) {
+        for (u32 i = 0; i < 4; i++) out[i] = raw[(token >> (4 + 2 * i)) & 3];
+    } else if (comps == 2 && mode == 2) {
+        float v = raw[(token >> 4) & 3];
+        out[0] = out[1] = out[2] = out[3] = v;
+    } else {
+        for (u32 i = 0; i < 4; i++) out[i] = raw[i];
+    }
+}
+
+static void write_operand(const u32 *tokens, u32 at, float regs[3][16][4], const float value[4]) {
+    u32 token = tokens[at], type = (token >> 12) & 0xff, dims = (token >> 20) & 3;
+    u32 mask = (token >> 4) & 0xf, index_at = at + 1 + (token >> 31);
+    if (type > REG_OUTPUT || !dims) return;
+    u32 reg = tokens[index_at];
+    if (reg >= 16) return;
+    for (u32 i = 0; i < 4; i++)
+        if (mask & (1u << i)) regs[type][reg][i] = value[i];
+}
+
+static int run_shader(const shader *s, float regs[3][16][4]) {
+    if (!s || !s->tokens || s->count < 2) return 0;
+    u32 i = 2;
+    while (i < s->count) {
+        u32 token = s->tokens[i], op = token & 0x7ff, length = (token >> 24) & 0x7f;
+        if (!length || i + length > s->count) return 0;
+        if (op == 0x36) { /* mov */
+            u32 dest = i + 1, src = dest + operand_words(s->tokens, dest);
+            float value[4];
+            read_operand(s->tokens, src, regs, value);
+            write_operand(s->tokens, dest, regs, value);
+        } else if (op != 0x3e && (op < 0x5f || op > 0x68)) {
+            return 0; /* not ret or a declaration */
+        }
+        if (op == 0x3e) return 1;
+        i += length;
+    }
+    return 1;
+}
+
+static u32 CalcPrivateShaderSize(void *device, const u32 *code, const void *signatures) {
+    (void)device, (void)code, (void)signatures;
+    return sizeof(shader);
+}
+
+static void CreateShader(void *device, const u32 *code, shader *s, void *runtime, const void *signatures) {
+    (void)device, (void)runtime, (void)signatures;
+    s->tokens = 0;
+    s->count = 0;
+    if (!code) return;
+    const u32 *tokens = code;
+    if (code[0] == 0x43425844) { /* DXBC container: find the SHDR program */
+        u32 bytes = code[6], chunks = code[7];
+        if (bytes < 32 || bytes > 0x10000 || chunks > 16) return;
+        tokens = 0;
+        for (u32 i = 0; i < chunks; i++) {
+            u32 offset = code[8 + i];
+            if (offset + 8 > bytes) return;
+            const u32 *chunk = (const u32 *)((const unsigned char *)code + offset);
+            if (chunk[0] == 0x52444853) { /* SHDR */
+                tokens = chunk + 2;
+                break;
+            }
+        }
+        if (!tokens) return;
+    }
+    u32 count = tokens[1];
+    if (count < 2 || count > 4096) return;
+    s->tokens = (u32 *)alloc_bytes(count * 4);
+    if (!s->tokens) return;
+    copy_bytes((unsigned char *)s->tokens, (const unsigned char *)tokens, count * 4);
+    s->count = count;
+}
+
+static void DestroyShader(void *device, shader *s) {
+    (void)device;
+    if (s) s->tokens = 0;
+}
+
+static void SetVertexShader(void *device, shader *s) {
+    (void)device;
+    bound_vs = s;
+}
+
+static void SetPixelShader(void *device, shader *s) {
+    (void)device;
+    bound_ps = s;
+}
+
+static u32 CalcPrivateElementLayoutSize(void *device, const void *a) {
+    (void)device, (void)a;
+    return sizeof(layout);
+}
+
+typedef struct {
+    u32 slot, offset, format, klass, step, reg;
+} element_desc;
+typedef struct {
+    const element_desc *elements;
+    u32 count;
+} create_layout;
+
+static void CreateElementLayout(void *device, const create_layout *a, layout *l, void *runtime) {
+    (void)device, (void)runtime;
+    l->offset = 0;
+    l->format = 0;
+    l->reg = 0;
+    if (a && a->count && a->elements) {
+        l->offset = a->elements[0].offset;
+        l->format = a->elements[0].format;
+        l->reg = a->elements[0].reg;
+    }
+}
+
+static void SetInputLayout(void *device, layout *l) {
+    (void)device;
+    bound_layout = l;
+}
+
 static void Draw(void *device, u32 vertices, u32 start) {
     (void)device;
     resource *target = bound_target && bound_target->id ? bound_target : unshown;
     if (!target || !target->id || !bound_vertices || !bound_vertices->memory || vertices < 3) return;
     if (bound_stride < 8) return;
     float xy[16];
+    float colour[4] = {1.f, 1.f, 1.f, 1.f};
     if (vertices > 8) vertices = 8;
     for (u32 i = 0; i < vertices; i++) {
-        const float *v = (const float *)(bound_vertices->memory + bound_offset + (start + i) * bound_stride);
-        xy[i * 2] = v[0];
-        xy[i * 2 + 1] = v[1];
+        const unsigned char *base = bound_vertices->memory + bound_offset + (start + i) * bound_stride;
+        if (bound_layout) base += bound_layout->offset;
+        const float *v = (const float *)base;
+        if (bound_vs) {
+            float regs[3][16][4];
+            for (u32 a = 0; a < 3; a++)
+                for (u32 b = 0; b < 16; b++)
+                    for (u32 c = 0; c < 4; c++) regs[a][b][c] = 0;
+            u32 reg = bound_layout ? bound_layout->reg : 0;
+            regs[REG_INPUT][reg][0] = v[0];
+            regs[REG_INPUT][reg][1] = v[1];
+            if (!run_shader(bound_vs, regs)) return;
+            xy[i * 2] = regs[REG_OUTPUT][0][0];
+            xy[i * 2 + 1] = regs[REG_OUTPUT][0][1];
+        } else {
+            xy[i * 2] = v[0];
+            xy[i * 2 + 1] = v[1];
+        }
     }
-    const float colour[4] = {1.f, 1.f, 1.f, 1.f};
+    if (bound_ps) {
+        float regs[3][16][4];
+        for (u32 a = 0; a < 3; a++)
+            for (u32 b = 0; b < 16; b++)
+                for (u32 c = 0; c < 4; c++) regs[a][b][c] = 0;
+        if (!run_shader(bound_ps, regs)) return;
+        for (u32 i = 0; i < 4; i++) colour[i] = regs[REG_OUTPUT][0][i];
+    }
     rj_draw(target->id, xy, vertices, colour);
     unshown = target;
 }
@@ -339,10 +517,13 @@ static result_t CreateDevice(void *adapter, create_device *a) {
     for (int i = 0; i < 101; i++) a->functions[i] = device_stand_ins[i];
     /* Places in D3D10DDI_DEVICEFUNCS. */
     a->functions[0] = (void *)ConstantUpdate;
+    a->functions[3] = (void *)SetPixelShader;
+    a->functions[5] = (void *)SetVertexShader;
     a->functions[7] = (void *)Draw;
     a->functions[8] = (void *)DynamicMap;
     a->functions[9] = (void *)ResourceUnmap;
     a->functions[11] = (void *)DynamicMap;
+    a->functions[14] = (void *)SetInputLayout;
     a->functions[19] = (void *)DynamicMap;
     a->functions[15] = (void *)SetVertexBuffers;
     a->functions[20] = (void *)ResourceUnmap;
@@ -359,6 +540,14 @@ static result_t CreateDevice(void *adapter, create_device *a) {
     a->functions[60] = (void *)DestroyResource;
     a->functions[64] = (void *)CalcPrivateRenderTargetViewSize;
     a->functions[65] = (void *)CreateRenderTargetView;
+    a->functions[71] = (void *)CalcPrivateElementLayoutSize;
+    a->functions[72] = (void *)CreateElementLayout;
+    a->functions[81] = (void *)CalcPrivateShaderSize;
+    a->functions[82] = (void *)CreateShader;
+    a->functions[83] = (void *)CreateShader;
+    a->functions[84] = (void *)CreateShader;
+    a->functions[85] = (void *)CreateShader;
+    a->functions[87] = (void *)DestroyShader;
     a->functions[95] = (void *)CheckFormatSupport;
     /* DXGI_DDI_BASE_FUNCTIONS has seven slots: Present, then Blt last. The device asked for
      * the 10.0 interface, so writing past those seven would spoil the runtime's table. */
