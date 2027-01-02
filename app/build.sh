@@ -28,6 +28,11 @@ guest() {
     "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/ntdll.def" -l "$OUT/ntdll.lib"
     "$LLVM/lld-link" /machine:arm /subsystem:native /entry:NtProcessStartup /nodefaultlib \
         /base:0x400000 /out:"$OUT/hello.exe" "$OUT/hello.obj" "$OUT/ntdll.lib"
+    "$LLVM/clang" --target=thumbv7-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
+        -c "$ROOT/testing/programs/draw.c" -o "$OUT/draw.obj"
+    "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/gdi32.def" -l "$OUT/gdi32.lib"
+    "$LLVM/lld-link" /machine:arm /subsystem:windows /entry:NtProcessStartup /nodefaultlib \
+        /base:0x400000 /out:"$OUT/draw.exe" "$OUT/draw.obj" "$OUT/ntdll.lib" "$OUT/gdi32.lib"
 }
 
 host() {
@@ -47,7 +52,7 @@ apk() {
     local A=$OUT/apk
     rm -rf "$A"
     mkdir -p "$A/assets" "$A/lib/arm64-v8a" "$A/classes" "$A/dex"
-    cp "$OUT/hello.exe" "$A/assets/"
+    cp "$OUT/hello.exe" "$OUT/draw.exe" "$A/assets/"
     "$LLVM/llvm-strip" "$OUT/android/librobotjeans.so" -o "$A/lib/arm64-v8a/librobotjeans.so"
     # samdisk is ExFAT: skip macOS "._" files.
     find "$HERE/java" -name '*.java' ! -name '._*' -print0 |

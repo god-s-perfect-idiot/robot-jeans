@@ -241,6 +241,10 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     RegisterPortCalls(handlers_);
     RegisterWindowCalls(handlers_);
     call_names_[0x1011] = "NtGdiOpenDCW";
+    call_names_[0x106e] = "NtGdiDdDDIEnumAdapters";
+    call_names_[0x1060] = "NtGdiDdDDICreateDevice";
+    call_names_[0x105d] = "NtGdiDdDDICreateAllocation";
+    call_names_[0x1096] = "NtGdiDdDDIPresent";
     call_names_[0x1045] = "NtDCompositionSetChannelState";
     call_names_[0x1022] = "NtDCompositionCreateChannel";
     call_names_[0x10c3] = "NtGdiInit";
@@ -699,6 +703,10 @@ RunResult Kernel::Run() {
     int total = 0;
     for (const auto& [name, count] : calls) total += count;
     summary += Format("%d system calls (%zu different)\n", total, calls.size());
+    if (frames > 1)
+        summary += Format("%u frames shown, %.1f a second (%.1f without the time spent showing them)\n",
+                          frames, (frames - 1) * 1e7 / (last_frame - first_frame + 1),
+                          (frames - 1) * 1e7 / (last_frame - first_frame - showing + 1));
     summary += "ended: " + stop_;
     bool ok = first->ended && !first->exit_status;
     for (const auto& p : processes) {

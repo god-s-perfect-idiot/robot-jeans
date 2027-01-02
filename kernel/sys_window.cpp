@@ -1,6 +1,8 @@
 // The window system (win32k): the system calls numbered from 0x1000. Only what the boot has asked
 // for so far. Call names come from the exports of the image's own gdi32.dll and minuser.dll
 // (docs/syscalls.tsv), or from what the caller does.
+#include <chrono>
+
 #include "kernel.h"
 
 namespace rj {
@@ -8,6 +10,12 @@ namespace {
 
 // The one display: the screen of the phone the image was made for (Lumia 640 XL).
 constexpr uint32_t kWidth = 720, kHeight = 1280, kBitsPerPixel = 32, kRefresh = 60;
+
+// A monotonic clock in the 100 ns units Windows uses.
+int64_t Now() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count() / 100;
+}
 
 }  // namespace
 
@@ -62,6 +70,48 @@ void RegisterWindowCalls(HandlerTable& handlers) {
     };
     // Made once for the new channel; what it configures is not known.
     handlers["NtDCompositionSetChannelState"] = [](const Call& c) -> uint32_t {
+        return kSuccess;
+    };
+    // The DirectX kernel calls, as far as putting a frame on the screen. The structures are the
+    // public Windows Driver Kit ones. We are the graphics driver, so what goes in a driver's
+    // private data is ours: for a surface, its width and height. A surface lives in memory the
+    // program provides.
+    handlers["NtGdiDdDDIEnumAdapters"] = [](const Call& c) -> uint32_t {
+        const uint32_t out[] = {1, 0x40000004, 0x1000, 0, 1, 0};  // count, then the adapter
+        return c.Memory().Write(c.Arg(0), out, sizeof out) ? kSuccess : kAccessViolation;
+    };
+    handlers["NtGdiDdDDICreateDevice"] = [](const Call& c) -> uint32_t {
+        return c.Memory().Put<uint32_t>(c.Arg(0) + 8, 0x40000008) ? kSuccess : kAccessViolation;
+    };
+    handlers["NtGdiDdDDICreateAllocation"] = [](const Call& c) -> uint32_t {
+        auto& memory = c.Memory();
+        const uint32_t count = memory.Get<uint32_t>(c.Arg(0) + 28);
+        const uint32_t info = memory.Get<uint32_t>(c.Arg(0) + 32);
+        if (count != 1) return kInvalidParameter;
+        const uint32_t description = memory.Get<uint32_t>(info + 8);
+        Kernel::Surface surface{c.process.id, memory.Get<uint32_t>(info + 4),
+                                memory.Get<uint32_t>(description), memory.Get<uint32_t>(description + 4)};
+        if (!surface.memory || !surface.width || !surface.height || surface.width > kWidth ||
+            surface.height > kHeight)
+            return kInvalidParameter;
+        const uint32_t handle = 0x80000000 + 4 * (c.kernel.surfaces.size() + 1);
+        c.kernel.surfaces[handle] = surface;
+        memory.Put<uint32_t>(info, handle);
+        return kSuccess;
+    };
+    handlers["NtGdiDdDDIPresent"] = [](const Call& c) -> uint32_t {
+        const auto found = c.kernel.surfaces.find(c.Memory().Get<uint32_t>(c.Arg(0) + 12));
+        if (found == c.kernel.surfaces.end() || found->second.process != c.process.id)
+            return kInvalidParameter;
+        const Kernel::Surface& s = found->second;
+        c.kernel.frame.resize(size_t{s.width} * s.height);
+        if (!c.Memory().Read(s.memory, c.kernel.frame.data(), s.width * s.height * 4))
+            return kAccessViolation;
+        const int64_t before = Now();
+        if (c.kernel.options.present) c.kernel.options.present(c.kernel.frame.data(), s.width, s.height);
+        c.kernel.last_frame = Now();
+        if (!c.kernel.frames++) c.kernel.first_frame = c.kernel.last_frame;
+        else c.kernel.showing += c.kernel.last_frame - before;
         return kSuccess;
     };
     // Threads are scheduled in turn whatever they ask for.

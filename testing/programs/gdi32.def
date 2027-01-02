@@ -1,0 +1,6 @@
+LIBRARY gdi32.dll
+EXPORTS
+D3DKMTEnumAdapters
+D3DKMTCreateDevice
+D3DKMTCreateAllocation
+D3DKMTPresent

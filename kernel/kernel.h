@@ -294,6 +294,8 @@ struct Options {
     // "process[:module[:value]]": single-step that process and log each return into the module
     // (the program itself by default), or only returns of the given hex value.
     std::string watch;
+    // Shows a finished frame: rows of 32-bit pixels, blue in the low byte.
+    std::function<void(const uint32_t* pixels, uint32_t width, uint32_t height)> present;
 };
 
 struct RunResult {
@@ -355,6 +357,16 @@ private:
     std::string watch_process_, watch_module_;
     std::optional<uint32_t> watch_value_;
     bool then_started_ = false;
+public:
+    // Drawing surfaces by handle, and the frames shown so far (sys_window.cpp).
+    struct Surface {
+        uint32_t process = 0, memory = 0, width = 0, height = 0;
+    };
+    std::map<uint32_t, Surface> surfaces;
+    std::vector<uint32_t> frame;
+    uint32_t frames = 0;
+    int64_t first_frame = 0, last_frame = 0, showing = 0;  // 100 ns units
+private:
     std::map<uint32_t, bool> watch_inside_;  // by thread id
     void UpdateClock();
 

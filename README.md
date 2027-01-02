@@ -9,7 +9,7 @@ gets there. The design choice so far is not to do that (see [How it works](#how-
 
 > **Status (2027-01-02):** four of six milestones are done. Microsoft's unchanged `smss.exe` starts
 > `csrss.exe` on our kernel, inside an Android app, and the boot goes on to `services.exe`,
-> `lsass.exe` and several service hosts. Nothing is drawn on screen yet. Read [Status](#status) before judging the project.
+> `lsass.exe` and several service hosts. A test program of ours draws to the screen; Windows itself does not yet. Read [Status](#status) before judging the project.
 
 ---
 
@@ -56,7 +56,7 @@ gets there. The design choice so far is not to do that (see [How it works](#how-
 | 2 | Unpack the image and size the work | Done | 15,492 files extracted; 678 system calls catalogued. [Notes](testing/m2-unpack/README.md) |
 | 3 | First Windows process | Done | A native test program runs to exit on the real `ntdll.dll`. [Notes](testing/m3-first-process/README.md) |
 | 4 | Session start: `smss.exe` starts `csrss.exe` | Done | Also on the S24, and on into `services.exe`, `lsass.exe` and the service hosts. [Notes](testing/m4-session-start/README.md) |
-| 5 | First pixel: a Windows component draws to the Android screen | Not started | |
+| 5 | First pixel: a Windows component draws to the Android screen | Partly | A program of ours draws at 60 frames a second on the S24; no Windows component draws yet. [Notes](testing/m5-first-pixel/README.md) |
 | 6 | Start screen | Not started | |
 
 Milestones 5 and 6 are much larger than the ones before them. No schedule is given.
