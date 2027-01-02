@@ -2,7 +2,7 @@
 
 Microsoft's `smss.exe`, unchanged, starts `csrss.exe` on our kernel. Work has since carried the
 same boot further: on the Mac it now makes about 76,000 system calls (160 different) and starts
-service processes. The last phone run, on a Galaxy S24, was at the first `svchost.exe`.
+service processes. A Galaxy S24 gets to the same point, in about 28 seconds.
 
 ## How far the boot gets
 
@@ -40,11 +40,13 @@ that never reach the kernel were found. `tools/dis.py` disassembles a DLL at an 
 ## Run it
 
     app/build.sh            # Mac runner and APK
-    /Volumes/rjtools/build-app/host/rjrun --trace <volume> smss.exe
+    /Volumes/rjtools/build-robotjeans/host/rjrun --trace <volume> smss.exe
     adb install -r app/out/robotjeans.apk
-    adb push <volume>/Windows/system32 /sdcard/Android/data/org.robotjeans/files/volume/Windows/
+    adb push <volume>/Windows /sdcard/Android/data/org.robotjeans/files/volume/
     adb shell am start -n org.robotjeans/.MainActivity          # boots smss.exe
     adb shell am start -n org.robotjeans/.MainActivity --es program hello.exe
+
+Copy the whole `Windows` directory: with only `system32` the RPC service crashes.
 
 `<volume>` is the directory `tools/ntfs.py` extracted. Force-stop the app before starting it again.
 
