@@ -50,6 +50,20 @@ void RegisterWindowCalls(HandlerTable& handlers) {
             if (!memory.Write(at + offset, &value, 4)) return kAccessViolation;
         return kSuccess;
     };
+    // Composition calls have no exported names; these are ours, from what dwmcore.dll does with
+    // them. This one takes the compositor's event and hands back a connection handle.
+    handlers["NtDCompositionCreateConnection"] = [](const Call& c) -> uint32_t {
+        c.Memory().Put<uint32_t>(c.Arg(1), 0x00C00004);
+        return kSuccess;
+    };
+    handlers["NtDCompositionCreateChannel"] = [](const Call& c) -> uint32_t {
+        c.Memory().Put<uint32_t>(c.Arg(0), 0x00C00008);
+        return kSuccess;
+    };
+    // Made once for the new channel; what it configures is not known.
+    handlers["NtDCompositionSetChannelState"] = [](const Call& c) -> uint32_t {
+        return kSuccess;
+    };
     // Threads are scheduled in turn whatever they ask for.
     handlers["NtGdiDdDDISetProcessSchedulingPriorityClass"] = [](const Call&) -> uint32_t { return kSuccess; };
     // Opens a device context for the display. Nothing can be drawn into it yet: the value only

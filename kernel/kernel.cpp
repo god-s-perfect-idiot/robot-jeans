@@ -241,6 +241,8 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     RegisterPortCalls(handlers_);
     RegisterWindowCalls(handlers_);
     call_names_[0x1011] = "NtGdiOpenDCW";
+    call_names_[0x1045] = "NtDCompositionSetChannelState";
+    call_names_[0x1022] = "NtDCompositionCreateChannel";
     call_names_[0x10c3] = "NtGdiInit";
     call_names_[0x10c9] = "NtUserProcessConnect";
     call_names_[0x10f1] = "NtUserSetProcessDpiAwareness";
@@ -250,6 +252,7 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     call_names_[0x10a9] = "NtGdiDdDDISetProcessSchedulingPriorityClass";
     call_names_[0x10ef] = "NtUserRegisterSessionPort";
     call_names_[0x1014] = "NtUserEnumDisplaySettings";
+    call_names_[0x1021] = "NtDCompositionCreateConnection";
     root = std::make_shared<Directory>();
 }
 

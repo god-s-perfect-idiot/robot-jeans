@@ -195,6 +195,10 @@ uint32_t QuerySystem(Call& c, bool extended) {
         const uint32_t info[4] = {};
         return reply(info, sizeof info);
     }
+    case 58: {  // recommended alignment of shared data: a cache line
+        const uint32_t line = 64;
+        return reply(&line, sizeof line);
+    }
     case 134: {  // policy data: {input*, output*, input size, output size, version}; empty lists
         if (c.Arg(2) < 20) return kInfoLengthMismatch;
         const uint32_t output = c.Memory().Get<uint32_t>(buffer + 4);
