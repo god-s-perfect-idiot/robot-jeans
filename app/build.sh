@@ -36,8 +36,9 @@ guest() {
     "$LLVM/clang" --target=thumbv7-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
         -c "$ROOT/testing/programs/gpu.c" -o "$OUT/gpu.obj"
     "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/d3d11.def" -l "$OUT/d3d11.lib"
+    "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/minuser.def" -l "$OUT/minuser.lib"
     "$LLVM/lld-link" /machine:arm /subsystem:windows /entry:NtProcessStartup /nodefaultlib \
-        /base:0x400000 /out:"$OUT/gpu.exe" "$OUT/gpu.obj" "$OUT/ntdll.lib" "$OUT/d3d11.lib"
+        /base:0x400000 /out:"$OUT/gpu.exe" "$OUT/gpu.obj" "$OUT/ntdll.lib" "$OUT/d3d11.lib" "$OUT/minuser.lib"
     "$LLVM/clang" --target=thumbv7-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
         -c "$ROOT/testing/programs/rjumd.c" -o "$OUT/rjumd.obj"
     "$LLVM/lld-link" /machine:arm /dll /noentry /nodefaultlib /def:"$ROOT/testing/programs/rjumd.def" \

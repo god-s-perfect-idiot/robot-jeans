@@ -282,6 +282,8 @@ void RegisterPortCalls(HandlerTable&);
 void RegisterWindowCalls(HandlerTable&);
 Ref MakeKernelPort();
 int AnonymousFile();  // for memory shared between guest processes
+// CompClient opens compositor events and the per-client State map after ClientCreate.
+void PublishCompositorNamed(Kernel& kernel, const std::u16string& path);
 
 // ---- the kernel -----------------------------------------------------------------------------
 
@@ -372,6 +374,17 @@ public:
         uint32_t process = 0, memory = 0, width = 0, height = 0;
     };
     std::map<uint32_t, Surface> surfaces;
+    uint32_t cleared_target = 0;  // last GPU target the driver cleared; shown when the compositor presents
+    // One published compositor State mapping. CompClient presents by setting map+0x58 and
+    // waiting until the compositor clears it and offers the next buffer at map+0x10.
+    struct CompositorState {
+        std::shared_ptr<Section> section;
+        uint32_t front = 0, next = 0, other = 0;
+    };
+    std::vector<CompositorState> compositor_states;
+    // Shared GPU synchronisation objects. CompClient's State map stores one as hGpuSync.
+    uint32_t next_sync = 1;
+    std::map<uint32_t, uint32_t> sync_objects;  // local or shared handle -> shared handle
     std::map<std::u16string, uint16_t> atoms;  // sys_object.cpp
     std::vector<uint32_t> frame;
     uint32_t frames = 0;

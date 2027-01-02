@@ -249,7 +249,22 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     call_names_[0x106e] = "NtGdiDdDDIEnumAdapters";
     call_names_[0x1060] = "NtGdiDdDDICreateDevice";
     call_names_[0x105d] = "NtGdiDdDDICreateAllocation";
+    call_names_[0x1066] = "NtGdiDdDDIDestroyAllocation";
+    call_names_[0x1069] = "NtGdiDdDDIDestroyDevice";
     call_names_[0x1096] = "NtGdiDdDDIPresent";
+    call_names_[0x1065] = "NtGdiDdDDICreateSynchronizationObject2";
+    call_names_[0x106d] = "NtGdiDdDDIDestroySynchronizationObject";
+    call_names_[0x108e] = "NtGdiDdDDIOpenSynchronizationObject";
+    call_names_[0x109b] = "NtGdiDdDDIQueryResourceInfo";
+    call_names_[0x108b] = "NtGdiDdDDIOpenResource2";
+    call_names_[0x1062] = "NtGdiDdDDICreateKeyedMutex2";
+    call_names_[0x1089] = "NtGdiDdDDIOpenKeyedMutex2";
+    call_names_[0x106a] = "NtGdiDdDDIDestroyKeyedMutex";
+    call_names_[0x1053] = "NtGdiDdDDIAcquireKeyedMutex2";
+    call_names_[0x10a0] = "NtGdiDdDDIReleaseKeyedMutex2";
+    call_names_[0x10b1] = "NtGdiDdDDISignalSynchronizationObject2";
+    call_names_[0x10b6] = "NtGdiDdDDIWaitForSynchronizationObject2";
+    call_names_[0x1074] = "NtGdiDdDDIGetDeviceState";
     call_names_[0x1045] = "NtDCompositionSetChannelState";
     call_names_[0x1022] = "NtDCompositionCreateChannel";
     call_names_[0x10c3] = "NtGdiInit";
@@ -480,6 +495,105 @@ void Kernel::LoadSystem() {
     text(u"ProcessorNameString", u"Qualcomm Snapdragon 400");
     text(u"VendorIdentifier", u"Qualcomm Technologies Inc");
     processor->values.push_back({u"~MHz", 4 /* REG_DWORD */, {0xB0, 4, 0, 0}});
+    // The factory image has no user profile, so DefApps has no UserAccountSid. CompClient asks
+    // the security runtime for MobileUI's named-object prefix, and that lookup needs the SID.
+    // ProfileList on this image only has the service accounts; our processes run as SYSTEM.
+    if (RegKey* defapps = FindKey(
+            u"\\Registry\\Machine\\Software\\Microsoft\\SecurityManager\\ApplicationAccounts\\DefApps",
+            false)) {
+        if (!defapps->Find(u"UserAccountSid")) {
+            const uint8_t system_sid[12] = {1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0};
+            defapps->values.push_back({u"UserAccountSid", 3 /* REG_BINARY */,
+                                       {system_sid, system_sid + sizeof system_sid}});
+        }
+    }
+}
+
+// MobileUI would create these. CompClient opens them by name after the compositor ClientCreate reply.
+void PublishCompositorNamed(Kernel& kernel, const std::u16string& path) {
+    const std::u16string folded = Fold(path);
+    if (folded.find(u"COMPOSITOR{") == std::u16string::npos) return;
+    std::u16string rest;
+    if (kernel.Lookup(path, &rest) && rest.empty()) return;
+    const bool state = folded.size() >= 6 && folded.compare(folded.size() - 6, 6, u".STATE") == 0;
+    const bool event = folded.size() >= 5 && folded.compare(folded.size() - 5, 5, u"EVENT") == 0;
+    if (!state && !event) return;
+    size_t at = 1;
+    while (at < path.size()) {
+        const size_t cut = path.find(u'\\', at);
+        if (cut == std::u16string::npos) break;
+        const std::u16string prefix = path.substr(0, cut);
+        if (!kernel.Lookup(prefix, &rest) || !rest.empty())
+            kernel.Insert(prefix, std::make_shared<Directory>(), nullptr);
+        at = cut + 1;
+    }
+    if (state) {
+        auto section = std::make_shared<Section>();
+        section->size = 0x10000;
+        section->fd = AnonymousFile();
+        if (section->fd < 0 || ftruncate(section->fd, section->size) != 0) return;
+        // CompClient::Validate requires a non-zero hGpuSync at map offset 8.
+        const uint32_t shared = 0xC0000000 + 4 * kernel.next_sync++;
+        kernel.sync_objects[shared] = shared;
+        if (pwrite(section->fd, &shared, 4, 8) != 4) return;
+        // CreateSharedState returns map+4 as the buffer already on screen. ClaimNextBuffer
+        // takes a different handle from map+0x10; DXGI treats a claim of the current handle
+        // as occluded, and Present then refuses the frame.
+        auto publish_surface = [&] {
+            const uint32_t handle = 0x80000000 + 4 * (kernel.surfaces.size() + 1);
+            kernel.surfaces[handle] = Kernel::Surface{0, 0, 720, 1280};
+            return handle;
+        };
+        const uint32_t front = publish_surface(), next = publish_surface(), other = publish_surface();
+        const uint32_t none = 0xFFFFFFFF;
+        if (pwrite(section->fd, &front, 4, 4) != 4) return;
+        if (pwrite(section->fd, &next, 4, 0x10) != 4) return;
+        if (pwrite(section->fd, &none, 4, 0xBA0) != 4) return;
+        if (pwrite(section->fd, &none, 4, 0xDA4) != 4) return;
+        const bool first = kernel.compositor_states.empty();
+        kernel.compositor_states.push_back({section, front, next, other});
+        kernel.Insert(path, section, nullptr);
+        if (first) {
+            Kernel* self = &kernel;
+            kernel.pumps.push_back([self] {
+                for (Kernel::CompositorState& state : self->compositor_states) {
+                    if (!state.section || state.section->fd < 0) continue;
+                    uint32_t pending = 0;
+                    if (pread(state.section->fd, &pending, 4, 0x58) != 4 || !pending) continue;
+                    // The claimed buffer becomes the one on screen. DXGI keeps the handle it
+                    // read at creation and treats a later claim of that handle as occluded, so
+                    // the two buffers claimed after startup are the ones offered again.
+                    const uint32_t presented = state.next;
+                    state.front = presented;
+                    state.next = state.other;
+                    state.other = presented;
+                    const uint32_t clear = 0;
+                    if (pwrite(state.section->fd, &state.front, 4, 4) != 4) continue;
+                    if (pwrite(state.section->fd, &state.next, 4, 0x10) != 4) continue;
+                    // CompClient writes the current plane, then treats the present as finished
+                    // only when map+0x5c names the other plane. Leaving the index unchanged
+                    // makes PresentBufferEx return E_PENDING, and DXGI reports occluded.
+                    uint32_t plane = 0;
+                    if (pread(state.section->fd, &plane, 4, 0x5c) != 4) continue;
+                    plane = plane ? 0 : 1;
+                    if (pwrite(state.section->fd, &plane, 4, 0x5c) != 4) continue;
+                    if (pwrite(state.section->fd, &clear, 4, 0x58) != 4) continue;
+                    if (self->cleared_target && self->options.graphics) {
+                        const uint32_t target = self->cleared_target;
+                        self->ShowFrame([&] { self->options.graphics->Show(target); });
+                    }
+                    if (self->options.trace)
+                        self->log(Format("compositor present front %x next %x", state.front, state.next));
+                }
+                return true;
+            });
+        }
+    } else {
+        auto object = std::make_shared<Event>();
+        object->manual = true;
+        object->set = true;
+        kernel.Insert(path, object, nullptr);
+    }
 }
 
 void Kernel::UpdateClock() {

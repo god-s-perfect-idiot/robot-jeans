@@ -138,6 +138,7 @@ void RegisterRegistryCalls(HandlerTable& t) {
     t["NtQueryValueKey"] = [](Call& c) -> uint32_t {
         const auto key = c.As<KeyObject>(c.Arg(0));
         if (!key) return kInvalidHandle;
+        c.kernel.last_path = KeyPath(key->key) + u"\\" + c.Text(c.Arg(1));
         const Value* value = key->key->Find(c.Text(c.Arg(1)));
         if (!value) return kNameNotFound;
         return ValueAnswer(c, *value, c.Arg(2), c.Arg(3), c.Arg(4), c.Arg(5));

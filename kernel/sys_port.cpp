@@ -230,7 +230,37 @@ uint32_t Send(Call& c, const std::shared_ptr<Port>& port, uint32_t send, uint32_
         m.port_context = server ? server->context : 0;
         m.from = port;
         if (target->kernel && sync) {  // served by us: every request succeeds, answering nothing
-            std::fill(m.bytes.begin() + kHeader, m.bytes.end(), 0);
+            if (target->name.find(u"CompositorAlpcPort") != std::u16string::npos) {
+                if (c.kernel.options.trace) {
+                    std::string hex;
+                    for (uint8_t b : m.bytes) hex += Format("%02x", b);
+                    c.kernel.log("  compositor request " + hex);
+                }
+                // ClientCreate: command 0, TotalLength 0x24. Reply: command 1, TotalLength 0x28,
+                // HRESULT, then dwServerId and dwClientId. CompClient rejects any other length.
+                uint16_t total = 0;
+                uint32_t command = 0;
+                if (m.bytes.size() >= 0x24) {
+                    std::memcpy(&total, &m.bytes[2], 2);
+                    std::memcpy(&command, &m.bytes[0x18], 4);
+                }
+                if (total == 0x24 && command == 0) {
+                    static uint32_t next_client = 1;
+                    m.bytes.assign(0x28, 0);
+                    const uint16_t data = 0x10, reply_total = 0x28;
+                    const uint32_t reply_command = 1, hr = 0, server_id = 1, client_id = next_client++;
+                    std::memcpy(&m.bytes[0], &data, 2);
+                    std::memcpy(&m.bytes[2], &reply_total, 2);
+                    std::memcpy(&m.bytes[0x18], &reply_command, 4);
+                    std::memcpy(&m.bytes[0x1c], &hr, 4);
+                    std::memcpy(&m.bytes[0x20], &server_id, 4);
+                    std::memcpy(&m.bytes[0x24], &client_id, 4);
+                } else {
+                    std::fill(m.bytes.begin() + kHeader, m.bytes.end(), 0);
+                }
+            } else {
+                std::fill(m.bytes.begin() + kHeader, m.bytes.end(), 0);
+            }
             m.Stamp(kReply, c.process.id, c.thread.id);
             port->sent[m.id] = context, *waiting_for = m.id;
             m.context = context;
@@ -312,13 +342,41 @@ uint32_t ReplyWaitReceive(Call& c, bool timed) {
 // Requests waiting to be accepted, by message id.
 std::map<uint32_t, std::weak_ptr<Port>> connecting;
 
+// MobileUI would publish this port. It never starts, because COM security class 134 is unanswered.
+// DXGI still asks CompClient for a swap-chain shared state, and CompClient connects here.
+void PublishCompositorPort(Kernel& kernel, const std::u16string& path) {
+    const std::u16string leaf = u"\\CompositorAlpcPort";
+    if (path.size() <= leaf.size() ||
+        Fold(path.substr(path.size() - leaf.size())) != Fold(leaf))
+        return;
+    if (Fold(path).find(u"\\APPCONTAINERNAMEDOBJECTS\\") == std::u16string::npos) return;
+    size_t at = 1;
+    while (at < path.size()) {
+        const size_t cut = path.find(u'\\', at);
+        if (cut == std::u16string::npos) break;
+        const std::u16string prefix = path.substr(0, cut);
+        std::u16string rest;
+        if (!kernel.Lookup(prefix, &rest) || !rest.empty())
+            kernel.Insert(prefix, std::make_shared<Directory>(), nullptr);
+        at = cut + 1;
+    }
+    auto port = std::dynamic_pointer_cast<Port>(MakeKernelPort());
+    port->max_message = 0x400;
+    kernel.Insert(path, port, nullptr);
+}
+
 // (handle*, name*, object attributes, port attributes, flags, required sid, message, length*,
 // send attributes, receive attributes, timeout*)
 uint32_t Connect(Call& c, bool extended) {
     std::u16string rest;
     // The extended form names the port with object attributes instead of a string.
     c.kernel.last_path = extended ? c.Path(c.Arg(1)) : c.Text(c.Arg(1));
-    const auto server = std::dynamic_pointer_cast<Port>(c.kernel.Lookup(c.kernel.last_path, &rest));
+    auto server = std::dynamic_pointer_cast<Port>(c.kernel.Lookup(c.kernel.last_path, &rest));
+    if (!server || !rest.empty()) {
+        PublishCompositorPort(c.kernel, c.kernel.last_path);
+        rest.clear();
+        server = std::dynamic_pointer_cast<Port>(c.kernel.Lookup(c.kernel.last_path, &rest));
+    }
     if (!server || !rest.empty()) return kNameNotFound;
     auto client = std::make_shared<Port>();
     client->connection = server;

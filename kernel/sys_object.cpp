@@ -295,7 +295,10 @@ void RegisterObjectCalls(HandlerTable& t) {
         event->set = c.Arg(4) & 0xFF;
         return Create(c, event);
     };
-    t["NtOpenEvent"] = Open<Event>;
+    t["NtOpenEvent"] = [](Call& c) {
+        PublishCompositorNamed(c.kernel, c.Path(c.Arg(2)));
+        return Open<Event>(c);
+    };
     auto set = [](Call& c, bool value) -> uint32_t {
         const auto event = c.As<Event>(c.Arg(0));
         if (!event) return kInvalidHandle;

@@ -319,9 +319,10 @@ uint32_t CreateSection(Call& c) {
 }
 
 uint32_t OpenSection(Call& c) {
+    const std::u16string path = c.Path(c.Arg(2));
+    PublishCompositorNamed(c.kernel, path);
     std::u16string rest;
-    const auto section =
-        std::dynamic_pointer_cast<Section>(c.kernel.Lookup(c.Path(c.Arg(2)), &rest));
+    const auto section = std::dynamic_pointer_cast<Section>(c.kernel.Lookup(path, &rest));
     if (!section || !rest.empty()) return kNameNotFound;
     return c.Return(c.Arg(0), section) ? kSuccess : kAccessViolation;
 }

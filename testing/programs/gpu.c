@@ -1,6 +1,8 @@
-/* A Windows (ARM32) program of our own that asks Direct3D 11 for a device, the first step of
- * drawing with the GPU, then clears a screen-sized render target in changing colours, ending on
- * orange. Declarations follow the public Windows SDK (d3d11.h). */
+/* A Windows (ARM32) program of our own that asks Direct3D 11 for a device and a swap chain, then
+ * clears the back buffer in changing colours, ending on orange. The device is created first so
+ * that MINUSER connects to the window system before a window is made. Phone DXGI creates a swap
+ * chain from a CoreWindow: it asks that object for ICoreWindowInterop and reads the HWND.
+ * Declarations follow the public Windows SDK (d3d11.h, dxgi.h, dxgi1_2.h, winuser.h). */
 typedef unsigned short wchar16;
 typedef unsigned int u32;
 typedef long result_t;
@@ -15,6 +17,14 @@ __declspec(dllimport) result_t D3D11CreateDevice(void *adapter, u32 driver_type,
                                                  u32 flags, const u32 *levels, u32 level_count,
                                                  u32 sdk_version, void **device, u32 *level,
                                                  void **context);
+__declspec(dllimport) unsigned short RegisterClassW(const void *description);
+__declspec(dllimport) void *CreateWindowExW(u32 ex_style, const wchar16 *class_name, const wchar16 *title,
+                                            u32 style, int x, int y, int width, int height,
+                                            void *parent, void *menu, void *instance, void *param);
+__declspec(dllimport) long DefWindowProcW(void *window, u32 message, u32 wparam, long lparam);
+__declspec(dllimport) int ShowWindow(void *window, int command);
+__declspec(dllimport) int IsWindow(void *window);
+__declspec(dllimport) int GetClientRect(void *window, int *rect);
 
 int _fltused = 0;
 
@@ -27,33 +37,154 @@ static void say(const wchar16 *format, u32 a, u32 b) {
 }
 
 typedef struct {
-    u32 width, height, mips, array_size, format, samples, quality, usage, bind, cpu_access, misc;
-} texture_description;
+    u32 width, height, refresh_numerator, refresh_denominator, format, scanline, scaling;
+} mode_description;
+typedef struct {
+    mode_description buffer;
+    u32 sample_count, sample_quality, usage, buffer_count;
+    void *window;
+    u32 windowed, swap_effect, flags;
+} swap_chain_description;
+typedef struct {
+    u32 width, height, format, stereo, sample_count, sample_quality;
+    u32 usage, buffer_count, scaling, swap_effect, alpha_mode, flags;
+} swap_chain_description1;
 
 /* A COM object starts with a pointer to its table of methods. */
 #define METHOD(object, place) ((*(void ***)(object))[place])
-typedef result_t (*create_texture)(void *, const texture_description *, const void *, void **);
+typedef result_t (*query)(void *, const u32 *, void **);
+typedef result_t (*get_parent)(void *, const u32 *, void **);
+typedef result_t (*get_adapter)(void *, void **);
+typedef result_t (*create_swap)(void *, void *, swap_chain_description *, void **);
+typedef result_t (*create_core)(void *, void *, void *, swap_chain_description1 *, void *, void **);
 typedef result_t (*create_view)(void *, void *, const void *, void **);
 typedef void (*clear_view)(void *, void *, const float *);
-typedef void (*flush)(void *);
+typedef result_t (*get_buffer)(void *, u32, const u32 *, void **);
+typedef result_t (*present)(void *, u32, u32);
 
 enum { FRAMES = 300 };
+
+/* IDXGIDevice: 54ec77fa-1377-44e6-8c32-88fd5f44c84c */
+static const u32 iid_dxgi_device[4] = {0x54ec77fa, 0x44e61377, 0xfd88328c, 0x4cc8445f};
+/* IDXGIFactory: 7b7166ec-21c7-44ae-b21a-c9ae321ae369 */
+static const u32 iid_dxgi_factory[4] = {0x7b7166ec, 0x44ae21c7, 0xaec91ab2, 0x69e31a32};
+/* IDXGIFactory2: 50c83a1c-e072-4c48-87b0-3630fa36a6d0 */
+static const u32 iid_dxgi_factory2[4] = {0x50c83a1c, 0x4c48e072, 0x3036b087, 0xd0a636fa};
+/* ID3D11Texture2D: 6f15aaf2-d208-4e89-9ab4-489535d34f9c */
+static const u32 iid_texture2d[4] = {0x6f15aaf2, 0x4e89d208, 0x9548b49a, 0x9c4fd335};
+/* IUnknown: 00000000-0000-0000-c000-000000000046 */
+static const u32 iid_unknown[4] = {0, 0, 0xc0, 0x46000000};
+/* ICoreWindowInterop: 45d64a29-a63e-4cb6-b498-5781d298cb4f */
+static const u32 iid_core_window_interop[4] = {0x45d64a29, 0x4cb6a63e, 0x815798b4, 0x4fcb98d2};
+
+static int same_iid(const u32 *a, const u32 *b) {
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
+/* A CoreWindow stand-in. DXGI on this image only asks for ICoreWindowInterop and the HWND. */
+typedef struct {
+    void **methods;
+    u32 refs;
+    void *hwnd;
+} core_window;
+
+static result_t core_query(core_window *self, const u32 *iid, void **out) {
+    if (!out) return (result_t)0x80004003;
+    if (same_iid(iid, iid_unknown) || same_iid(iid, iid_core_window_interop)) {
+        *out = self;
+        self->refs++;
+        return 0;
+    }
+    *out = 0;
+    say(L"CoreWindow QI %08x %08x refused\n", iid[0], iid[1]);
+    return (result_t)0x80004002;
+}
+static u32 core_add(core_window *self) { return ++self->refs; }
+static u32 core_release(core_window *self) { return self->refs ? --self->refs : 0; }
+static result_t core_get_hwnd(core_window *self, void **out) {
+    if (!out) return (result_t)0x80004003;
+    *out = self->hwnd;
+    return 0;
+}
+static result_t core_put_handled(core_window *self, u32 handled) {
+    (void)self, (void)handled;
+    return 0;
+}
+static void *core_methods[] = {
+    (void *)core_query, (void *)core_add, (void *)core_release,
+    (void *)core_get_hwnd, (void *)core_put_handled};
+
+typedef struct {
+    u32 style;
+    long (*window_proc)(void *, u32, u32, long);
+    int class_extra, window_extra;
+    void *instance, *icon, *cursor, *background;
+    const wchar16 *menu, *name;
+} window_class;
+
+static void *make_window(void) {
+    static window_class description;
+    description.window_proc = DefWindowProcW;
+    description.name = L"rjgpu";
+    unsigned short atom = RegisterClassW(&description);
+    say(L"RegisterClassW returned %u\n", atom, 0);
+    void *window = CreateWindowExW(0, L"rjgpu", L"Robot Jeans", 0x90000000 /* visible popup */,
+                                   0, 0, 720, 1280, 0, 0, 0, 0);
+    say(L"CreateWindowExW returned %08x, IsWindow %u\n", (u32)window, (u32)IsWindow(window));
+    int rect[4] = {0, 0, 0, 0};
+    GetClientRect(window, rect);
+    say(L"GetClientRect %u x %u\n", (u32)(rect[2] - rect[0]), (u32)(rect[3] - rect[1]));
+    if (window) ShowWindow(window, 5);
+    return window;
+}
 
 void NtProcessStartup(void *peb) {
     (void)peb;
     static const u32 levels[] = {0xb000, 0xa100, 0xa000, 0x9300};
     void *device = 0, *context = 0;
     u32 level = 0;
-    const result_t result = D3D11CreateDevice(0, 1 /* hardware */, 0, 0, levels, 4,
-                                              7 /* SDK version */, &device, &level, &context);
+    result_t result = D3D11CreateDevice(0, 1 /* hardware */, 0, 0, levels, 4, 7 /* SDK version */,
+                                        &device, &level, &context);
     say(L"D3D11CreateDevice returned %08x, feature level %x\n", (u32)result, level);
     if (result < 0) NtTerminateProcess((void *)-1, 1);
 
-    static const texture_description description = {720, 1280, 1, 1, 28 /* R8G8B8A8_UNORM */, 1,
-                                                    0, 0, 0x20 /* render target */, 0, 0};
+    void *window = make_window();
+    if (!window) NtTerminateProcess((void *)-1, 4);
+
+    void *dxgi_device = 0, *adapter = 0, *factory = 0, *factory2 = 0, *swapchain = 0;
+    result = ((query)METHOD(device, 0))(device, iid_dxgi_device, &dxgi_device);
+    say(L"device as IDXGIDevice returned %08x\n", (u32)result, 0);
+    if (result < 0) NtTerminateProcess((void *)-1, 6);
+    result = ((get_adapter)METHOD(dxgi_device, 7))(dxgi_device, &adapter);
+    say(L"GetAdapter returned %08x\n", (u32)result, 0);
+    if (result < 0) NtTerminateProcess((void *)-1, 7);
+    result = ((get_parent)METHOD(adapter, 6))(adapter, iid_dxgi_factory, &factory);
+    say(L"GetParent factory returned %08x\n", (u32)result, 0);
+    if (result < 0) NtTerminateProcess((void *)-1, 8);
+    result = ((get_parent)METHOD(adapter, 6))(adapter, iid_dxgi_factory2, &factory2);
+    say(L"GetParent factory2 returned %08x\n", (u32)result, 0);
+
+    swap_chain_description description = {
+        {720, 1280, 60, 1, 87 /* B8G8R8A8_UNORM */, 0, 0},
+        1, 0, 0x20 /* render target output */, 1, window, 1 /* windowed */, 0 /* discard */, 0};
+    result = ((create_swap)METHOD(factory, 10))(factory, device, &description, &swapchain);
+    say(L"CreateSwapChain returned %08x\n", (u32)result, 0);
+
+    if (result < 0 && factory2) {
+        static core_window core;
+        core.methods = core_methods;
+        core.refs = 1;
+        core.hwnd = window;
+        swap_chain_description1 phone = {
+            720, 1280, 87, 0, 1, 0, 0x20, 1, 0 /* stretch */, 0 /* discard */, 0, 0};
+        result = ((create_core)METHOD(factory2, 16))(factory2, device, &core, &phone, 0, &swapchain);
+        say(L"CreateSwapChainForCoreWindow returned %08x\n", (u32)result, 0);
+    }
+    if (result < 0) NtTerminateProcess((void *)-1, 9);
+
     void *texture = 0, *view = 0;
-    result_t made = ((create_texture)METHOD(device, 5))(device, &description, 0, &texture);
-    say(L"CreateTexture2D returned %08x\n", (u32)made, 0);
+    result_t made = ((get_buffer)METHOD(swapchain, 9))(swapchain, 0, iid_texture2d, &texture);
+    say(L"GetBuffer returned %08x\n", (u32)made, 0);
     if (made < 0) NtTerminateProcess((void *)-1, 2);
     made = ((create_view)METHOD(device, 9))(device, texture, 0, &view);
     say(L"CreateRenderTargetView returned %08x\n", (u32)made, 0);
@@ -65,7 +196,12 @@ void NtProcessStartup(void *peb) {
         const float color[4] = {0.08f + t * (232 / 255.f - 0.08f), 0.16f + t * (163 / 255.f - 0.16f),
                                 0.35f + t * (61 / 255.f - 0.35f), 1};
         ((clear_view)METHOD(context, 50))(context, view, color);
-        ((flush)METHOD(context, 111))(context);
+        made = ((present)METHOD(swapchain, 8))(swapchain, 0, 0);
+        if (made != 0) {
+            say(L"Present returned %08x\n", (u32)made, 0);
+            NtTerminateProcess((void *)-1, 5);
+        }
     }
+    say(L"presented %u frames\n", FRAMES, 0);
     NtTerminateProcess((void *)-1, 0);
 }

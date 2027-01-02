@@ -1,0 +1,8 @@
+LIBRARY minuser.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+ShowWindow
+IsWindow
+GetClientRect

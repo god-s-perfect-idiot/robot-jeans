@@ -80,7 +80,7 @@ typedef struct { u32 width, height, depth, physical_width, physical_height, phys
 typedef struct {
     const mip_info *mips;
     const void *initial_data;
-    u32 dimension, usage, bind_flags;
+    u32 dimension, usage, bind_flags, map_flags, misc_flags, format;
 } create_resource;
 
 static u32 next_id;
@@ -94,9 +94,42 @@ static u32 CalcPrivateResourceSize(void *device, const create_resource *a) {
 static void CreateResource(void *device, const create_resource *a, resource *r, void *runtime) {
     (void)device, (void)runtime;
     r->id = 0;
-    r->width = a->mips->width;
-    r->height = a->mips->height;
-    if (a->dimension == 3 && (a->bind_flags & 0x20)) { /* a 2D texture to render into */
+    r->width = a->mips ? a->mips->width : 0;
+    r->height = a->mips ? a->mips->height : 0;
+    /* A 2D texture that can be a render target or a swap-chain back buffer. The 10.0 DDI
+     * numbers TEXTURE2D as 2; this runtime has been seen to pass 3. */
+    if ((a->dimension == 2 || a->dimension == 3) && r->width &&
+        (a->bind_flags & (0x20 | 0x80))) {
+        r->id = ++next_id;
+        rj_graphics(RJ_CREATE_TARGET, r->id, r->width, r->height);
+    }
+}
+
+typedef struct {
+    u32 allocation;
+    const u32 *private_data;
+    u32 private_size;
+} open_allocation;
+
+typedef struct {
+    u32 allocations;
+    const open_allocation *allocation;
+    u32 km_resource;
+    const void *private_data;
+    u32 private_size;
+} open_resource;
+
+static u32 CalcPrivateOpenedResourceSize(void *device, const open_resource *a) {
+    (void)device, (void)a;
+    return sizeof(resource);
+}
+
+static void OpenResource(void *device, const open_resource *a, resource *r, void *runtime) {
+    (void)device, (void)runtime;
+    r->id = 0;
+    r->width = 720;
+    r->height = 1280;
+    if (r->width && r->height) {
         r->id = ++next_id;
         rj_graphics(RJ_CREATE_TARGET, r->id, r->width, r->height);
     }
@@ -118,12 +151,44 @@ static void ClearRenderTargetView(void *device, target_view *view, const float *
     unshown = view->target;
 }
 
-/* A program without a swap chain has no way to ask for its target to be shown, and this driver
- * does not do swap chains yet. Until it does, a flush shows the screen-sized target just drawn. */
 static void Flush(void *device) {
     (void)device;
-    if (unshown && unshown->width == 720 && unshown->height == 1280) rj_graphics(RJ_SHOW, unshown->id, 0, 0);
     unshown = 0;
+}
+
+/* DXGI_DDI_ARG_PRESENT, as far as it is read. Handles are the driver's private pointers. */
+typedef struct {
+    void *device;
+    resource *surface;
+    u32 src_subresource;
+    resource *destination;
+    u32 dst_subresource;
+    void *dxgi_context;
+    u32 flags, flip_interval;
+} present_args;
+
+static result_t Present(present_args *a) {
+    if (a->surface && a->surface->id) rj_graphics(RJ_SHOW, a->surface->id, 0, 0);
+    return 0;
+}
+
+/* DXGI_DDI_ARG_BLT. A present may copy the back buffer; showing the source is enough here. */
+typedef struct {
+    void *device;
+    resource *destination;
+    u32 dst_subresource, left, top, right, bottom;
+    resource *source;
+} blt_args;
+
+static result_t Blt(blt_args *a) {
+    resource *shown = a->source && a->source->id ? a->source : a->destination;
+    if (shown && shown->id) rj_graphics(RJ_SHOW, shown->id, 0, 0);
+    return 0;
+}
+
+static result_t DxgiOk(void *args) {
+    (void)args;
+    return 0;
 }
 
 static void CheckFormatSupport(void *device, u32 format, u32 *support) {
@@ -146,12 +211,19 @@ static result_t CreateDevice(void *adapter, create_device *a) {
     a->functions[44] = (void *)ClearRenderTargetView;
     a->functions[48] = (void *)Flush;
     a->functions[56] = (void *)CalcPrivateResourceSize;
+    a->functions[57] = (void *)CalcPrivateOpenedResourceSize;
     a->functions[58] = (void *)CreateResource;
+    a->functions[59] = (void *)OpenResource;
     a->functions[64] = (void *)CalcPrivateRenderTargetViewSize;
     a->functions[65] = (void *)CreateRenderTargetView;
     a->functions[95] = (void *)CheckFormatSupport;
-    if (a->dxgi_functions)
-        for (int i = 0; i < 4; i++) a->dxgi_functions[i] = dxgi_stand_ins[i];
+    /* DXGI_DDI_BASE_FUNCTIONS has seven slots: Present, then Blt last. The device asked for
+     * the 10.0 interface, so writing past those seven would spoil the runtime's table. */
+    if (a->dxgi_functions) {
+        for (int i = 0; i < 7; i++) a->dxgi_functions[i] = (void *)DxgiOk;
+        a->dxgi_functions[0] = (void *)Present;
+        a->dxgi_functions[6] = (void *)Blt;
+    }
     return 0;
 }
 

@@ -40,32 +40,35 @@ While setting up, the runtime still calls stand-ins for device functions 4, 27, 
 74, 76, 77, 79, 80, 89, 90, 96 and 97 (places in `D3D10DDI_DEVICEFUNCS`). Function 95 is now
 `CheckFormatSupport`.
 
-The program then creates a 720x1280 `R8G8B8A8_UNORM` texture, a render-target view of it, and
-clears that target 300 times, from denim blue to orange. The driver carries those requests to
-the kernel with our own call `RjGraphics`. On the Mac the kernel fills ordinary memory. On the
-phone it uses OpenGL ES 3: each target is a texture and framebuffer, and showing one blits it to
-the window.
+The program then creates a window and a DXGI swap chain, takes the back buffer, and clears it
+300 times, from denim blue to orange, presenting after each clear. The image's `D3D11.DLL` and
+`DXGI.DLL` open the compositor's shared buffers through our driver. The driver carries the clear
+to the kernel with our own call `RjGraphics`. This runtime does not call the driver's DXGI
+present. When CompClient finishes a present, the kernel shows the target that was just cleared.
+On the Mac the kernel fills ordinary memory. On the phone it uses OpenGL ES 3: each target is a
+texture and framebuffer, and showing one blits it to the window.
 
-There is no swap chain yet. Until the driver grows DXGI present, a flush shows the last
-screen-sized target that was cleared.
+The compositor state map has to offer a buffer DXGI will accept, and CompClient treats a present
+as finished only after the plane index at map+0x5c changes. The opened resource is not a
+keyed-mutex buffer: D3D11 will not clear a keyed-mutex buffer until it is acquired, and this
+swap chain never acquires one.
 
 | | Frames a second |
 |---|---|
-| Galaxy S24, on screen | 60 (the display's pace); last frame RGB 232, 163, 61 |
-| Galaxy S24, without the time spent showing frames | about 5,800 |
-| Apple silicon Mac, frames not shown | about 7,200 |
+| Apple silicon Mac, `gpu.exe` swap chain, frames shown | 672 (704 without the time spent showing them); last frame RGB 232, 163, 61 |
+| Apple silicon Mac, `draw.exe` | 1,920 |
 
-The phone log has `GPU: Adreno (TM) 750, OpenGL ES 3.2 ...`. `draw.exe` still presents after
-this change: it locks the same kind of window with the processor, `gpu.exe` uses EGL.
+The phone was not connected for this run. `draw.exe` still presents on the Mac.
 
     rjrun --add gpu.exe --add rjumd.dll --then gpu.exe --screen frame.ppm <volume> smss.exe
     adb shell am start -n org.robotjeans/.MainActivity --es then gpu.exe
 
-Next: real swap chains, buffers and textures, draws, then a DXBC shader translator.
+Next: buffers and textures, draws, then a DXBC shader translator.
 
 ## What is missing
 
 - Any Windows component drawing. The compositor stops before that (see
   [milestone 4](../m4-session-start/README.md)).
-- Swap chains, buffers, shaders and draws. The driver can clear a 2D render target and show it.
+- A phone rerun of the swap chain. The Mac run presented 300 frames.
+- Buffers, shaders and draws beyond clearing the swap-chain back buffer.
 - Surfaces the kernel allocates, locking, more than one surface, clipping rectangles, vsync events.
