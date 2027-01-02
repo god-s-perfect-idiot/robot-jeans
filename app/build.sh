@@ -33,6 +33,15 @@ guest() {
     "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/gdi32.def" -l "$OUT/gdi32.lib"
     "$LLVM/lld-link" /machine:arm /subsystem:windows /entry:NtProcessStartup /nodefaultlib \
         /base:0x400000 /out:"$OUT/draw.exe" "$OUT/draw.obj" "$OUT/ntdll.lib" "$OUT/gdi32.lib"
+    "$LLVM/clang" --target=thumbv7-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
+        -c "$ROOT/testing/programs/gpu.c" -o "$OUT/gpu.obj"
+    "$LLVM/llvm-dlltool" -m arm -d "$ROOT/testing/programs/d3d11.def" -l "$OUT/d3d11.lib"
+    "$LLVM/lld-link" /machine:arm /subsystem:windows /entry:NtProcessStartup /nodefaultlib \
+        /base:0x400000 /out:"$OUT/gpu.exe" "$OUT/gpu.obj" "$OUT/ntdll.lib" "$OUT/d3d11.lib"
+    "$LLVM/clang" --target=thumbv7-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
+        -c "$ROOT/testing/programs/rjumd.c" -o "$OUT/rjumd.obj"
+    "$LLVM/lld-link" /machine:arm /dll /noentry /nodefaultlib /def:"$ROOT/testing/programs/rjumd.def" \
+        /out:"$OUT/rjumd.dll" "$OUT/rjumd.obj" "$OUT/ntdll.lib"
 }
 
 host() {
@@ -52,7 +61,7 @@ apk() {
     local A=$OUT/apk
     rm -rf "$A"
     mkdir -p "$A/assets" "$A/lib/arm64-v8a" "$A/classes" "$A/dex"
-    cp "$OUT/hello.exe" "$OUT/draw.exe" "$A/assets/"
+    cp "$OUT/hello.exe" "$OUT/draw.exe" "$OUT/gpu.exe" "$OUT/rjumd.dll" "$A/assets/"
     "$LLVM/llvm-strip" "$OUT/android/librobotjeans.so" -o "$A/lib/arm64-v8a/librobotjeans.so"
     # samdisk is ExFAT: skip macOS "._" files.
     find "$HERE/java" -name '*.java' ! -name '._*' -print0 |

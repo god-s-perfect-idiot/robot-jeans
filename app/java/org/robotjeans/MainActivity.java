@@ -47,25 +47,27 @@ public final class MainActivity extends Activity {
         // "--es then NAME" starts a second program once the boot has settled: MobileUI.exe, or our
         // drawing program draw.exe.
         final String then = getIntent().getStringExtra("then");
-        // Our own test programs ship as assets.
-        String ours = program.equals("hello.exe") ? program : "draw.exe".equals(then) ? then : null;
-        String overlay = null;
-        if (ours != null) {
-            File test = new File(getFilesDir(), ours);
-            try (InputStream in = getAssets().open(ours);
+        // Our own test programs ship as assets. "gpu.exe" also needs our graphics driver.
+        String[] ours = program.equals("hello.exe") ? new String[] {program}
+                : "draw.exe".equals(then) ? new String[] {then}
+                : "gpu.exe".equals(then) ? new String[] {then, "rjumd.dll"} : new String[0];
+        StringBuilder paths = new StringBuilder();
+        for (String name : ours) {
+            File test = new File(getFilesDir(), name);
+            try (InputStream in = getAssets().open(name);
                  FileOutputStream out = new FileOutputStream(test)) {
                 in.transferTo(out);
             } catch (IOException e) {
-                append("cannot unpack " + ours + ": " + e);
+                append("cannot unpack " + name + ": " + e);
                 return;
             }
-            overlay = test.getPath();
+            paths.append(test.getPath()).append('\n');
         }
         if (!volume.isDirectory()) {
             append("Copy your image's Windows directory to " + volume);
             return;
         }
-        final String extra = overlay;
+        final String extra = paths.toString();
         if ("draw.exe".equals(then)) {
             showScreen(volume.getPath(), program, extra, then);
         } else {

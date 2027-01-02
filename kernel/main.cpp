@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--trace")) options.trace = true;
         else if (!std::strcmp(argv[i], "--screen") && i + 1 < argc) screen = argv[++i];
         else if (!std::strcmp(argv[i], "--then") && i + 1 < argc) options.then = argv[++i];
-        else if (!std::strcmp(argv[i], "--add") && i + 1 < argc) options.overlay = argv[++i];
+        else if (!std::strcmp(argv[i], "--add") && i + 1 < argc) options.overlays.push_back(argv[++i]);
         else if (!std::strcmp(argv[i], "--watch") && i + 1 < argc) options.watch = argv[++i];
     }
     if (argc - i != 2) {

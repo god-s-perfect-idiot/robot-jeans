@@ -2,6 +2,7 @@
 // for so far. Call names come from the exports of the image's own gdi32.dll and minuser.dll
 // (docs/syscalls.tsv), or from what the caller does.
 #include <chrono>
+#include <cstring>
 
 #include "kernel.h"
 
@@ -113,6 +114,41 @@ void RegisterWindowCalls(HandlerTable& handlers) {
         if (!c.kernel.frames++) c.kernel.first_frame = c.kernel.last_frame;
         else c.kernel.showing += c.kernel.last_frame - before;
         return kSuccess;
+    };
+    handlers["NtUserDisplayConfigGetDeviceInfo"] = [](const Call& c) -> uint32_t {
+        // The header is {type, size, adapter LUID, id}. Type 1 asks for the GDI name of the display.
+        if (c.Memory().Get<uint32_t>(c.Arg(0)) != 1) {
+            if (c.kernel.options.trace) c.kernel.log(Format("display info type %d asked", int(c.Memory().Get<uint32_t>(c.Arg(0)))));
+            uint32_t h[5];
+            c.Memory().Read(c.Arg(0), h, sizeof h);
+            if (c.kernel.options.trace) c.kernel.log(Format("display info header %x %u %x %x %x", h[0], h[1], h[2], h[3], h[4]));
+            return kSuccess;
+        }
+        const char16_t name[32] = u"\\\\.\\DISPLAY1";
+        return c.Memory().Write(c.Arg(0) + 20, name, sizeof name) ? kSuccess : kAccessViolation;
+    };
+    handlers["NtGdiDdDDICloseAdapter"] = [](const Call& c) -> uint32_t {
+        return kSuccess;
+    };
+    handlers["NtGdiDdDDIOpenAdapterFromLuid"] = [](const Call& c) -> uint32_t {
+        // {LUID, handle out}
+        return c.Memory().Put<uint32_t>(c.Arg(0) + 8, 0x40000004) ? kSuccess : kAccessViolation;
+    };
+    handlers["NtGdiDdDDIQueryAdapterInfo"] = [](const Call& c) -> uint32_t {
+        // {adapter, type, data*, size}. Logged and answered with zeros until we know each type.
+        auto& memory = c.Memory();
+        const uint32_t type = memory.Get<uint32_t>(c.Arg(0) + 4), data = memory.Get<uint32_t>(c.Arg(0) + 8);
+        const uint32_t size = memory.Get<uint32_t>(c.Arg(0) + 12);
+        if (c.kernel.options.trace) c.kernel.log(Format("adapter info type %u, %u bytes", type, size));
+        std::vector<uint8_t> out(std::min(size, 0x2000u));
+        if (type == 1 && out.size() >= 524) {  // driver file name: {Direct3D version, path[260]}
+            const char16_t driver[] = u"C:\\Windows\\System32\\rjumd.dll";
+            const uint32_t version = memory.Get<uint32_t>(data);
+            if (c.kernel.options.trace) c.kernel.log(Format("driver asked for Direct3D version %u", version));
+            std::memcpy(out.data(), &version, 4);
+            std::memcpy(out.data() + 4, driver, sizeof driver);
+        }
+        return memory.Write(data, out.data(), out.size()) ? kSuccess : kAccessViolation;
     };
     // Threads are scheduled in turn whatever they ask for.
     handlers["NtGdiDdDDISetProcessSchedulingPriorityClass"] = [](const Call&) -> uint32_t { return kSuccess; };

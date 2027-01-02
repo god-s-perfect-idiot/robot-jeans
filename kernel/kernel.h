@@ -289,7 +289,7 @@ struct Options {
     std::string root;      // directory holding the image's C: volume
     std::string program;   // image path under C:, with backslashes
     std::string then;      // a debugging aid: a program to start once the boot has settled
-    std::string overlay;   // a host file to appear in system32, for our own test programs
+    std::vector<std::string> overlays;  // host files to appear in system32: our own programs
     bool trace = false;
     // "process[:module[:value]]": single-step that process and log each return into the module
     // (the program itself by default), or only returns of the given hex value.
@@ -363,6 +363,7 @@ public:
         uint32_t process = 0, memory = 0, width = 0, height = 0;
     };
     std::map<uint32_t, Surface> surfaces;
+    std::map<std::u16string, uint16_t> atoms;  // sys_object.cpp
     std::vector<uint32_t> frame;
     uint32_t frames = 0;
     int64_t first_frame = 0, last_frame = 0, showing = 0;  // 100 ns units

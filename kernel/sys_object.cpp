@@ -426,6 +426,20 @@ void RegisterObjectCalls(HandlerTable& t) {
     t["NtQueryInformationJobObject"] = [](Call&) { return kAccessDenied; };  // in no job
     // Identifiers built from a time, a count and a machine seed.
     t["NtSetUuidSeed"] = [](Call&) { return kSuccess; };
+    // The global atom table: short numbers standing for strings, the same for every process.
+    t["NtAddAtomEx"] = [](Call& c) -> uint32_t {  // (name, length in bytes, atom*, flags)
+        const uint32_t name = c.Arg(0), length = c.Arg(1), out = c.Arg(2);
+        uint16_t atom = name < 0x10000 ? name : 0;  // a number given as a name is its own atom
+        if (!atom) {
+            std::u16string text(length / 2, 0);
+            if (length > 510 || !c.Memory().Read(name, text.data(), length & ~1u)) return kInvalidParameter;
+            text = Fold(text);
+            auto& slot = c.kernel.atoms[text];
+            if (!slot) slot = 0xC000 + c.kernel.atoms.size() - 1;
+            atom = slot;
+        }
+        return c.Memory().Put<uint16_t>(out, atom) ? kSuccess : kAccessViolation;
+    };
     t["NtAllocateUuids"] = [](Call& c) {  // (time*, range*, sequence*, seed)
         static uint64_t next = 0;
         next = std::max<uint64_t>(next + 0x10000, SystemTime());

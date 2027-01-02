@@ -241,6 +241,10 @@ Kernel::Kernel(const Options& o, const Log& l) : options(o), log(l) {
     RegisterPortCalls(handlers_);
     RegisterWindowCalls(handlers_);
     call_names_[0x1011] = "NtGdiOpenDCW";
+    call_names_[0x1098] = "NtGdiDdDDIQueryAdapterInfo";
+    call_names_[0x1087] = "NtGdiDdDDIOpenAdapterFromLuid";
+    call_names_[0x105b] = "NtGdiDdDDICloseAdapter";
+    call_names_[0x10e9] = "NtUserDisplayConfigGetDeviceInfo";
     call_names_[0x106e] = "NtGdiDdDDIEnumAdapters";
     call_names_[0x1060] = "NtGdiDdDDICreateDevice";
     call_names_[0x105d] = "NtGdiDdDDICreateAllocation";
@@ -272,9 +276,9 @@ std::string Kernel::HostPath(const std::u16string& path) const {
     std::string host = options.root;
     size_t at = 0;
     const std::u16string overlay_dir = u"\\WINDOWS\\SYSTEM32\\";
-    if (!options.overlay.empty()) {
-        const std::string name = options.overlay.substr(options.overlay.find_last_of('/') + 1);
-        if (Fold(path) == overlay_dir + Fold(Widen(name))) return options.overlay;
+    for (const std::string& overlay : options.overlays) {
+        const std::string name = overlay.substr(overlay.find_last_of('/') + 1);
+        if (Fold(path) == overlay_dir + Fold(Widen(name))) return overlay;
     }
     while (at < path.size()) {
         size_t end = path.find(u'\\', at);

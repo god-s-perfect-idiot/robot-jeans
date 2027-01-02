@@ -29,9 +29,23 @@ On the phone the log gives way to the screen; `adb logcat -s RobotJeans` still h
 starts about half a minute after launch, once the boot has settled. Force-stop the app before
 starting it again.
 
+## Direct3D 11 with our own driver (started)
+
+[`gpu.exe`](../programs/gpu.c) asks the image's unchanged `D3D11.DLL` for a device. The runtime
+asks the kernel which display driver to load, and we name ours,
+[`rjumd.dll`](../programs/rjumd.c). It loads it and calls `OpenAdapter10_2` and `OpenAdapter10`,
+offering interface versions 11.x and 10.x. The driver only reports this and says it cannot, so
+`D3D11CreateDevice` fails (`0x887a0004`, unsupported).
+
+    rjrun --add gpu.exe --add rjumd.dll --then gpu.exe <volume> smss.exe
+    adb shell am start -n org.robotjeans/.MainActivity --es then gpu.exe
+
+Next: the driver's adapter functions (versions and capabilities), then the device and its function
+table, then a clear and a present carried out by the phone's GPU.
+
 ## What is missing
 
 - Any Windows component drawing. The compositor stops before that (see
   [milestone 4](../m4-session-start/README.md)).
-- A graphics driver: `D3D11.DLL` needs a user-mode driver of ours that draws with the phone's GPU.
+- A working graphics driver: ours draws nothing yet and does not use the phone's GPU.
 - Surfaces the kernel allocates, locking, more than one surface, clipping rectangles, vsync events.

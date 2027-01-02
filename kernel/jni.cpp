@@ -37,7 +37,12 @@ Java_org_robotjeans_MainActivity_run(JNIEnv* env, jobject activity, jstring root
     rj::Options options;
     options.root = utf(root);
     options.program = utf(program);
-    options.overlay = utf(overlay);
+    const std::string files = utf(overlay);  // one path a line
+    for (size_t at = 0; at < files.size();) {
+        const size_t end = files.find('\n', at);
+        options.overlays.push_back(files.substr(at, end - at));
+        at = end == std::string::npos ? files.size() : end + 1;
+    }
     options.then = utf(then);
     ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
     if (window)
