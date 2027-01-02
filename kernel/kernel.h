@@ -180,7 +180,7 @@ struct Process : Object, Dynarmic::A32::UserCallbacks {
     bool Signaled() const override { return ended; }
 
     Kernel& kernel;
-    uint32_t id = 0, parent_id = 0, peb = 0, teb_register = 0, session = 0;
+    uint32_t id = 0, parent_id = 0, peb = 0, teb_register = 0, pcr_register = 0, session = 0;
     bool ended = false;
     uint32_t exit_status = 0;
     std::string image_name;
@@ -281,6 +281,9 @@ void RegisterProcessCalls(HandlerTable&);
 void RegisterPortCalls(HandlerTable&);
 void RegisterWindowCalls(HandlerTable&);
 Ref MakeKernelPort();
+// Names and addresses of an image's exports, from its export directory at `e`.
+std::map<std::string, uint32_t> Exports(AddressSpace& space, uint32_t base, uint32_t e);
+class NtosHost;  // ntoskrnl.cpp
 int AnonymousFile();  // for memory shared between guest processes
 // CompClient opens compositor events and the per-client State map after ClientCreate.
 void PublishCompositorNamed(Kernel& kernel, const std::u16string& path);
@@ -354,6 +357,8 @@ public:
     uint32_t MapImage(Process& process, const std::vector<uint8_t>& file, const std::string& name,
                       uint32_t* base);  // kSuccess or kImageNotAtBase
     const Image& Ntdll() const { return ntdll_; }
+    // Asks the image's own kernel code about system policy (ntoskrnl.cpp).
+    uint32_t PolicyQuery(const std::vector<uint8_t>& in, uint32_t capacity, std::vector<uint8_t>* out);
 
     void Stop(const std::string& why);
     std::map<std::string, int> calls;
@@ -399,6 +404,7 @@ private:
     std::map<uint32_t, bool> watch_inside_;  // by thread id
     void UpdateClock();
 
+    std::shared_ptr<NtosHost> ntos_;
     std::map<uint32_t, std::string> call_names_;
     HandlerTable handlers_;
     Image ntdll_;

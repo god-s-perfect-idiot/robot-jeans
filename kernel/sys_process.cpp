@@ -15,19 +15,6 @@ template <typename T> T At(const std::vector<uint8_t>& d, size_t offset) {
     return value;
 }
 
-std::map<std::string, uint32_t> Exports(AddressSpace& space, uint32_t base, uint32_t e) {
-    std::map<std::string, uint32_t> out;
-    const uint32_t names = space.Get<uint32_t>(e + 24);
-    for (uint32_t i = 0; i < names; i++) {
-        const uint32_t text = base + space.Get<uint32_t>(base + space.Get<uint32_t>(e + 32) + 4 * i);
-        const uint16_t index = space.Get<uint16_t>(base + space.Get<uint32_t>(e + 36) + 2 * i);
-        std::string name;
-        for (uint32_t a = text; char ch = space.Get<char>(a); a++) name += ch;
-        out[name] = base + space.Get<uint32_t>(base + space.Get<uint32_t>(e + 28) + 4 * index);
-    }
-    return out;
-}
-
 // ntdll keeps a table of every image's unwind data. The real kernel fills in the first entry, for
 // ntdll itself. The table is not exported; on disk it reads {count 1, capacity 512, 0, 0} followed
 // by the empty entry.
@@ -46,6 +33,19 @@ void RegisterUnwindTable(AddressSpace& space, const Image& ntdll, uint32_t table
 }
 
 }  // namespace
+
+std::map<std::string, uint32_t> Exports(AddressSpace& space, uint32_t base, uint32_t e) {
+    std::map<std::string, uint32_t> out;
+    const uint32_t names = space.Get<uint32_t>(e + 24);
+    for (uint32_t i = 0; i < names; i++) {
+        const uint32_t text = base + space.Get<uint32_t>(base + space.Get<uint32_t>(e + 32) + 4 * i);
+        const uint16_t index = space.Get<uint16_t>(base + space.Get<uint32_t>(e + 36) + 2 * i);
+        std::string name;
+        for (uint32_t a = text; char ch = space.Get<char>(a); a++) name += ch;
+        out[name] = base + space.Get<uint32_t>(base + space.Get<uint32_t>(e + 28) + 4 * index);
+    }
+    return out;
+}
 
 // Maps a PE image. If its preferred address is taken it goes elsewhere and the caller is told;
 // ntdll's loader then applies the relocations itself.
@@ -596,7 +596,7 @@ uint32_t QueryToken(Call& c) {
         }
         return kSuccess;
     }
-    if (kind == 11) {  // restricting groups: none
+    if (kind == 11 || kind == 30) {  // restricting groups, capabilities: none
         const uint32_t count = 0;
         return c.Reply(buffer, length, returned, &count, sizeof count);
     }
@@ -622,7 +622,7 @@ uint32_t QueryToken(Call& c) {
         const uint32_t info[3] = {1, 0, 0};
         return c.Reply(buffer, length, returned, info, sizeof info);
     }
-    if (kind == 41) {  // process trust level: none, as a null pointer to its identifier
+    if (kind == 31 || kind == 41) {  // sandbox and trust level: none, as a null pointer
         const uint32_t none = 0;
         return c.Reply(buffer, length, returned, &none, sizeof none);
     }
@@ -738,6 +738,14 @@ void RegisterProcessCalls(HandlerTable& t) {
         return kSuccess;
     };
     t["NtImpersonateThread"] = t["NtAlpcImpersonateClientOfPort"];
+    // (coarsest*, finest*, current*), in 100 ns units.
+    t["NtQueryTimerResolution"] = [](Call& c) {
+        c.Out(c.Arg(0), 156250);
+        c.Out(c.Arg(1), 5000);
+        c.Out(c.Arg(2), 156250);
+        return kSuccess;
+    };
+    t["NtImpersonateAnonymousToken"] = t["NtAlpcImpersonateClientOfPort"];
 }
 
 }  // namespace rj

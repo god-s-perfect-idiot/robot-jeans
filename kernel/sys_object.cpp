@@ -199,12 +199,19 @@ uint32_t QuerySystem(Call& c, bool extended) {
         const uint32_t line = 64;
         return reply(&line, sizeof line);
     }
-    case 134: {  // policy data: {input*, output*, input size, output size, version}; empty lists
+    case 134: {  // system policy: {input*, output*, input size, output size, version}
         if (c.Arg(2) < 20) return kInfoLengthMismatch;
-        const uint32_t output = c.Memory().Get<uint32_t>(buffer + 4);
-        const std::vector<uint8_t> zero(std::min(c.Memory().Get<uint32_t>(buffer + 12), 64u));
-        if (zero.size() < 4 || !c.Memory().Write(output, zero.data(), zero.size())) return kBufferTooSmall;
-        c.Memory().Put<uint32_t>(buffer + 12, zero.size());
+        const uint32_t input = c.Memory().Get<uint32_t>(buffer), output = c.Memory().Get<uint32_t>(buffer + 4),
+                       size = c.Memory().Get<uint32_t>(buffer + 8), capacity = c.Memory().Get<uint32_t>(buffer + 12);
+        if (!size || size > 0x10000) return kInvalidParameter;
+        std::vector<uint8_t> in(size), out;
+        if (!c.Memory().Read(input, in.data(), size)) return kAccessViolation;
+        const uint32_t status = c.kernel.PolicyQuery(in, capacity, &out);
+        c.kernel.log(Format("  policy query of %u bytes: %08x, %zu bytes back", size, status, out.size()));
+        if (status != kSuccess) return status;
+        if (out.size() > capacity) return kBufferTooSmall;
+        if (!c.Memory().Write(output, out.data(), out.size())) return kAccessViolation;
+        c.Memory().Put<uint32_t>(buffer + 12, out.size());
         return kSuccess;
     }
     case 107: {  // logical processors and groups, for one processor
@@ -358,6 +365,20 @@ void RegisterObjectCalls(HandlerTable& t) {
         return kSuccess;
     };
     t["NtSetTimer2"] = t["NtSetTimer"];
+    t["NtDeleteWnfStateName"] = [](Call&) -> uint32_t { return kSuccess; };
+    t["NtDeleteWnfStateData"] = [](Call&) -> uint32_t { return kSuccess; };
+    // C: is read-only, so a watched directory never changes: the request stays pending.
+    t["NtNotifyChangeDirectoryFile"] = [](Call&) -> uint32_t { return kPending; };
+    // (timer, class, information, length): class 0 sets it; the due time leads the information and
+    // the period in milliseconds is at +20.
+    t["NtSetTimerEx"] = [](Call& c) -> uint32_t {
+        const auto timer = c.As<Timer>(c.Arg(0));
+        if (!timer) return kInvalidHandle;
+        if (c.Arg(1)) return kInvalidInfoClass;
+        timer->due = Deadline(c, c.Arg(2));
+        timer->period = c.Memory().Get<int32_t>(c.Arg(2) + 20) * int64_t{10000};
+        return kSuccess;
+    };
     t["NtCancelTimer"] = [](Call& c) -> uint32_t {
         if (const auto timer = c.As<Timer>(c.Arg(0))) timer->due = 0;
         return kSuccess;
@@ -600,8 +621,41 @@ void RegisterObjectCalls(HandlerTable& t) {
                              detail.c_str()));
         return kSuccess;
     };
-    t["NtRaiseHardError"] = [raise](Call& c) { return raise(c, "hard error"); };
+    // (status, parameter count, text mask, parameters, option, response*): a service's way of saying
+    // something is wrong. There is no one to ask, so note it and let the caller go on.
+    t["NtRaiseHardError"] = [](Call& c) -> uint32_t {
+        c.kernel.events.push_back(Format("%s raised hard error %08x", c.process.image_name.c_str(), c.Arg(0)));
+        c.kernel.log(c.kernel.events.back());
+        c.Out(c.Arg(5), 0);  // returned to the caller
+        return kSuccess;
+    };
     t["NtRaiseException"] = [raise](Call& c) { return raise(c, "exception"); };
+    // A private namespace is a directory found by its boundary descriptor rather than by a name.
+    // (handle*, access, attributes, boundary*), the descriptor's total size at +8.
+    auto private_namespace = [](Call& c, bool create) -> uint32_t {
+        const uint32_t size = c.Memory().Get<uint32_t>(c.Arg(3) + 8);
+        if (size < 16 || size > 0x1000) return kInvalidParameter;
+        std::vector<uint8_t> boundary(size);
+        if (!c.Memory().Read(c.Arg(3), boundary.data(), size)) return kAccessViolation;
+        std::u16string path = u"\\PrivateNamespaces";
+        std::u16string rest;
+        if (!c.kernel.Lookup(path, &rest) || !rest.empty())
+            c.kernel.Insert(path, std::make_shared<Directory>(), nullptr);
+        uint64_t hash = 1469598103934665603u;  // FNV-1a: a name made from the descriptor
+        for (uint8_t byte : boundary) hash = (hash ^ byte) * 1099511628211u;
+        path += u"\\" + Widen(Format("%016llx", static_cast<unsigned long long>(hash)));
+        Ref found = c.kernel.Lookup(path, &rest);
+        if (!rest.empty()) found = nullptr;
+        if (create) {
+            if (found) return kNameCollision;
+            found = std::make_shared<Directory>();
+            c.kernel.Insert(path, found, nullptr);
+        }
+        if (!found) return kPathNotFound;
+        return c.Return(c.Arg(0), found) ? kSuccess : kAccessViolation;
+    };
+    t["NtCreatePrivateNamespace"] = [private_namespace](Call& c) { return private_namespace(c, true); };
+    t["NtOpenPrivateNamespace"] = [private_namespace](Call& c) { return private_namespace(c, false); };
 }
 
 }  // namespace rj

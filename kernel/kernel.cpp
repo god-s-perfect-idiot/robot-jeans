@@ -59,13 +59,14 @@ namespace {
 // Coprocessor 15: Windows keeps the thread block pointer in TPIDRURW and TPIDRURO.
 class SystemControl final : public Dynarmic::A32::Coprocessor {
 public:
-    explicit SystemControl(uint32_t* teb) : teb_(teb) {}
+    explicit SystemControl(uint32_t* teb, uint32_t* pcr) : teb_(teb), pcr_(pcr) {}
 
 private:
     using Reg = Dynarmic::A32::CoprocReg;
     CallbackOrAccessOneWord CompileGetOneWord(bool, unsigned opc1, Reg n, Reg m,
                                               unsigned opc2) override {
         if (opc1 == 0 && n == Reg::C13 && m == Reg::C0 && (opc2 == 2 || opc2 == 3)) return teb_;
+        if (opc1 == 0 && n == Reg::C13 && m == Reg::C0 && opc2 == 4) return pcr_;  // kernel code only
         return std::monostate{};
     }
     CallbackOrAccessOneWord CompileSendOneWord(bool, unsigned, Reg, Reg, unsigned) override {
@@ -86,7 +87,7 @@ private:
     std::optional<Callback> CompileStoreWords(bool, bool, Reg, std::optional<uint8_t>) override {
         return std::nullopt;
     }
-    uint32_t* teb_;
+    uint32_t *teb_, *pcr_;
 };
 
 }  // namespace
@@ -102,7 +103,7 @@ Process::Process(Kernel& k) : kernel(k) {
     config.check_halt_on_memory_access = true;
     config.fastmem_pointer = reinterpret_cast<uintptr_t>(space.base());
     config.code_cache_size = 32 * 1024 * 1024;
-    config.coprocessors[15] = std::make_shared<SystemControl>(&teb_register);
+    config.coprocessors[15] = std::make_shared<SystemControl>(&teb_register, &pcr_register);
     jit = std::make_unique<Dynarmic::A32::Jit>(config);
 }
 

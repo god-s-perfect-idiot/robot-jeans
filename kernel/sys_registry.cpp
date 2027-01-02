@@ -131,6 +131,34 @@ uint32_t KeyAnswer(Call& c, const RegKey& key, uint32_t kind, uint32_t buffer, u
 
 }  // namespace
 
+// (name, type*, data, size, needed*): a value of the licensing policy, which the image keeps in one
+// registry value. That is a 20-byte header, then records of {u16 size, u16 name bytes, u16 type,
+// u16 data bytes, u32 flags, u32, name, data}.
+uint32_t QueryLicenseValue(Call& c) {
+    const RegKey* options = c.kernel.FindKey(
+        u"\\Registry\\Machine\\SYSTEM\\ControlSet001\\Control\\ProductOptions", false);
+    const Value* policy = options ? const_cast<RegKey*>(options)->Find(u"ProductPolicy") : nullptr;
+    if (!policy) return kNameNotFound;
+    const std::u16string wanted = Fold(c.Text(c.Arg(0)));
+    const std::vector<uint8_t>& blob = policy->data;
+    auto half = [&](size_t at) { return uint16_t(blob[at] | blob[at + 1] << 8); };
+    for (size_t at = 20; at + 16 <= blob.size();) {
+        const size_t size = half(at), name = half(at + 2), type = half(at + 4), data = half(at + 6);
+        if (size < 16 || at + size > blob.size() || 16 + name + data > size) break;
+        std::u16string text(name / 2, 0);
+        std::memcpy(text.data(), &blob[at + 16], text.size() * 2);
+        if (Fold(text) == wanted) {
+            c.Out(c.Arg(1), type);
+            c.Out(c.Arg(4), data);
+            if (c.Arg(3) < data) return kBufferTooSmall;
+            return !data || c.Memory().Write(c.Arg(2), &blob[at + 16 + name], data) ? kSuccess
+                                                                                    : kAccessViolation;
+        }
+        at += size;
+    }
+    return kNameNotFound;
+}
+
 void RegisterRegistryCalls(HandlerTable& t) {
     t["NtOpenKey"] = OpenKey;
     t["NtOpenKeyEx"] = OpenKey;
@@ -217,7 +245,7 @@ void RegisterRegistryCalls(HandlerTable& t) {
         return used <= room ? kSuccess : kBufferOverflow;
     };
     // No licensing policy is loaded, so every value is absent.
-    t["NtQueryLicenseValue"] = [](Call&) { return kNameNotFound; };
+    t["NtQueryLicenseValue"] = QueryLicenseValue;
     t["NtFlushKey"] = [](Call&) { return kSuccess; };
     t["NtSetInformationKey"] = [](Call&) { return kSuccess; };
 }
